@@ -1,0 +1,67 @@
+/**
+ * ATRIA Companion configuration and model selection rules.
+ *
+ * Companion connects ATRIA to a local subscription proxy running on
+ * loopback port 8327.
+ */
+
+export const ATRIA_COMPANION_DEFAULT_BASE_URL = 'http://127.0.0.1:8327/v1';
+
+// The tray app's current release. Settings and the install page both link to
+// these files, so a new release only changes them here.
+export const ATRIA_COMPANION_VERSION = '0.1.2';
+export const ATRIA_COMPANION_SITE_URL = 'https://atria.one/companion/#download';
+export const ATRIA_COMPANION_DOWNLOAD_BASE = `https://github.com/kanth071/ATRIA-Agent/releases/download/systray-v${ATRIA_COMPANION_VERSION}/ATRIA-Companion-${ATRIA_COMPANION_VERSION}-`;
+export const ATRIA_COMPANION_DOWNLOADS = Object.freeze({
+  macos: { os: 'macOS', file: 'macos-universal.zip' },
+  windows: { os: 'Windows', file: 'windows-setup.exe' },
+  'linux-x64': { os: 'Linux', file: 'linux-x64.tar.gz' },
+  'linux-arm64': { os: 'Linux', file: 'linux-arm64.tar.gz' },
+});
+
+/**
+ * Which Companion build fits this computer: a key of ATRIA_COMPANION_DOWNLOADS,
+ * or '' when there is none (ChromeOS, Android, an unknown system), which sends
+ * people to the download page instead.
+ */
+export function detectCompanionPlatform(navigatorLike = globalThis.navigator) {
+  const hinted = String(navigatorLike?.userAgentData?.platform || '').toLowerCase();
+  const ua = String(navigatorLike?.userAgent || '');
+  const platform = String(navigatorLike?.platform || '');
+  if (/android|cros|chrome os/i.test(`${hinted} ${ua}`)) return '';
+  if (hinted === 'macos' || /Mac OS X|Macintosh/i.test(ua) || /^Mac/i.test(platform)) return 'macos';
+  if (hinted === 'windows' || /Windows/i.test(ua) || /^Win/i.test(platform)) return 'windows';
+  if (hinted === 'linux' || /Linux|X11/i.test(ua) || /Linux/i.test(platform)) {
+    return /aarch64|arm64|armv8/i.test(`${ua} ${platform}`) ? 'linux-arm64' : 'linux-x64';
+  }
+  return '';
+}
+
+/** The download for one platform key, or null for none. */
+export function companionDownloadFor(platformKey) {
+  const entry = ATRIA_COMPANION_DOWNLOADS[platformKey];
+  return entry ? { os: entry.os, url: `${ATRIA_COMPANION_DOWNLOAD_BASE}${entry.file}` } : null;
+}
+
+// Preferred models in priority order:
+// 1. haiku-5.5 (Claude Haiku 5.5)
+// 2. luna-6.1 (GPT-6.1 Luna)
+// 3. gemini-3.8-flash (Gemini 3.8 Flash)
+export const COMPANION_PREFERRED_MODEL_PATTERNS = [
+  /(?:haiku.*5[.\-_]?5|5[.\-_]?5.*haiku)/i,
+  /(?:luna.*6[.\-_]?1|6[.\-_]?1.*luna)/i,
+  /gemini[-_.]?3[.\-_]?8[-_.]?flash/i,
+];
+
+/**
+ * Automatically select the most preferred model from a list of Companion models.
+ * If none of the preferred patterns match, falls back to the first available model.
+ */
+export function selectPreferredCompanionModel(models = []) {
+  if (!Array.isArray(models) || models.length === 0) return '';
+  for (const pattern of COMPANION_PREFERRED_MODEL_PATTERNS) {
+    const matched = models.find((m) => typeof m === 'string' && pattern.test(m));
+    if (matched) return matched;
+  }
+  return typeof models[0] === 'string' ? models[0] : '';
+}
