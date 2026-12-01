@@ -1,0 +1,635 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ATRIA - Autonomous Application Engine</title>
+  <link rel="stylesheet" href="applications.css">
+</head>
+<body class="atria-app-body">
+  <!-- Top Ambient Glow -->
+  <div class="ambient-glow glow-cyan"></div>
+  <div class="ambient-glow glow-purple"></div>
+
+  <!-- App Header -->
+  <header class="app-header">
+    <div class="brand-group">
+      <div class="brand-logo-wrapper">
+        <svg class="brand-star" viewBox="0 0 100 100" width="28" height="28">
+          <defs>
+            <linearGradient id="starGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stop-color="#a78bfa" />
+              <stop offset="50%" stop-color="#38bdf8" />
+              <stop offset="100%" stop-color="#f472b6" />
+            </linearGradient>
+          </defs>
+          <path d="M50 0 C50 35 65 50 100 50 C65 50 50 65 50 100 C50 65 35 50 0 50 C35 50 50 35 50 0 Z" fill="url(#starGrad)" />
+        </svg>
+      </div>
+      <div class="brand-text">
+        <span class="brand-name">ATRIA</span>
+        <span class="brand-subtitle">APPLICATION ENGINE</span>
+      </div>
+    </div>
+
+    <!-- Navigation Tabs -->
+    <nav class="app-nav">
+      <button class="nav-tab active" data-tab="dashboard">Dashboard</button>
+      <button class="nav-tab" data-tab="pipeline">Agent Pipeline</button>
+      <button class="nav-tab" data-tab="tracker">Kanban Tracker</button>
+      <button class="nav-tab" data-tab="resumes">My Resumes</button>
+      <button class="nav-tab" data-tab="opportunities">Opportunities</button>
+      <button class="nav-tab" data-tab="interview">Interview Prep</button>
+    </nav>
+
+    <div class="header-actions">
+      <button id="btnNewApplication" class="btn-primary">
+        <span class="btn-icon">+</span> New Application
+      </button>
+      <a href="sidepanel.html" class="btn-ghost" title="Back to Assistant">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>
+      </a>
+    </div>
+  </header>
+
+  <!-- Main Container -->
+  <main class="app-main">
+    <!-- TAB 1: DASHBOARD -->
+    <section id="tab-dashboard" class="tab-content active">
+      <!-- INSTANT APPLICATION HERO BAR (ACTION 1 & ACTION 2) -->
+      <div class="glass-card instant-apply-hero" style="margin-bottom: 24px; padding: 20px 24px; border: 1px solid rgba(168, 85, 247, 0.35); background: linear-gradient(135deg, rgba(30, 27, 75, 0.45), rgba(15, 23, 42, 0.65)); box-shadow: 0 8px 32px rgba(139, 92, 246, 0.12); border-radius: 14px;">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px; flex-wrap:wrap; gap:10px;">
+          <div style="display:flex; align-items:center; gap:8px;">
+            <span style="font-size:18px;">⚡</span>
+            <span style="font-weight:700; font-size:16px; color:#f8fafc; letter-spacing:0.3px;">Instant Application Automation Engine</span>
+            <span class="badge badge-purple" style="font-size:10px; font-weight:700;">Sub-Millisecond Pipeline</span>
+          </div>
+          <div id="instantResumeBadge" class="resume-status-pill" style="display:flex; align-items:center; gap:6px; font-size:12px; padding:4px 12px; border-radius:20px; background:rgba(255,255,255,0.06); border:1px solid rgba(255,255,255,0.1);">
+            <span class="status-dot" style="width:8px; height:8px; border-radius:50%; background:#10b981; display:inline-block;"></span>
+            <span id="instantResumeText" style="color:#94a3b8; font-weight:500;">Checking Resume on File...</span>
+          </div>
+        </div>
+        <div class="url-input-container" style="display:flex; gap:10px; margin-bottom:10px; flex-wrap:wrap;">
+          <input type="url" id="instantAppUrlInput" placeholder="Paste application URL (LinkedIn, Greenhouse, Lever, Workday, Indeed, Careers portal...)" autocomplete="off" spellcheck="false" style="flex:1; min-width:280px; padding:12px 16px; border-radius:10px; border:1px solid rgba(168, 85, 247, 0.4); background:rgba(15, 23, 42, 0.85); color:#f8fafc; font-size:14px; font-family:inherit; outline:none; transition:border-color 0.2s;">
+          <button id="btnUseCurrentTab" type="button" class="btn-secondary" title="Paste URL from your currently open browser tab" style="padding:12px 16px; font-weight:600; font-size:13px; white-space:nowrap;">
+            Use Active Tab ↗
+          </button>
+          <button id="btnInstantApply" class="btn-primary" style="padding:12px 24px; font-weight:700; font-size:14px; letter-spacing:0.3px; display:inline-flex; align-items:center; gap:8px;">
+            <span>⚡</span> Instant Apply
+          </button>
+        </div>
+        <div style="font-size:12px; color:#94a3b8; display:flex; gap:16px; flex-wrap:wrap;">
+          <span>✓ Upload resume once</span>
+          <span>✓ Paste any job URL</span>
+          <span>✓ ATRIA maps candidate facts</span>
+          <span>✓ Zero hallucination</span>
+          <span>✓ Halts for 1-click human approval</span>
+        </div>
+
+        <!-- 12-Stage Real-Time Progress Drawer -->
+        <div id="instantProgressDrawer" style="display:none; margin-top:18px; padding-top:16px; border-top:1px solid rgba(255,255,255,0.08);">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+            <div style="display:flex; align-items:center; gap:8px;">
+              <span id="progressSpinner" style="width:14px; height:14px; border:2px solid rgba(168,85,247,0.3); border-top-color:#c084fc; border-radius:50%; display:inline-block; animation:spin 1s linear infinite;"></span>
+              <span id="progressCurrentStageName" style="font-size:13px; font-weight:600; color:#e2e8f0;">Starting Instant Application...</span>
+            </div>
+            <span id="progressLatencyCounter" style="font-size:12px; font-family:monospace; color:#38bdf8; background:rgba(56,189,248,0.1); padding:2px 8px; border-radius:4px; border:1px solid rgba(56,189,248,0.2);">0ms</span>
+          </div>
+          <div style="height:6px; background:rgba(255,255,255,0.08); border-radius:3px; overflow:hidden; margin-bottom:12px;">
+            <div id="progressBarFill" style="width:0%; height:100%; background:linear-gradient(90deg, #8b5cf6, #38bdf8); transition:width 0.2s ease;"></div>
+          </div>
+          <div id="progressStagesList" style="display:grid; grid-template-columns:repeat(auto-fill, minmax(130px, 1fr)); gap:6px; font-size:11px;">
+            <!-- Dynamically populated 12 stage items -->
+          </div>
+        </div>
+      </div>
+      <!-- Metrics Overview Cards -->
+      <div class="metrics-grid">
+        <div class="glass-card stat-card">
+          <div class="stat-header">
+            <span class="stat-label">Active Applications</span>
+            <span class="badge badge-cyan" id="statActiveCount">3</span>
+          </div>
+          <div class="stat-value" id="valTotalApps">3</div>
+          <div class="stat-sub">Across 3 opportunities</div>
+        </div>
+
+        <div class="glass-card stat-card">
+          <div class="stat-header">
+            <span class="stat-label">Interview Rounds</span>
+            <span class="badge badge-purple" id="statInterviewCount">1</span>
+          </div>
+          <div class="stat-value" id="valInterviewApps">1</div>
+          <div class="stat-sub">1 upcoming this week</div>
+        </div>
+
+        <div class="glass-card stat-card">
+          <div class="stat-header">
+            <span class="stat-label">Avg Match Score</span>
+            <span class="badge badge-green">High</span>
+          </div>
+          <div class="stat-value" id="valAvgMatch">88%</div>
+          <div class="stat-sub">AI skill alignment</div>
+        </div>
+
+        <div class="glass-card stat-card">
+          <div class="stat-header">
+            <span class="stat-label">Profile Readiness</span>
+            <span class="badge badge-amber">Complete</span>
+          </div>
+          <div class="stat-value" id="valProfileReady">92%</div>
+          <div class="stat-sub">Ready for auto-submission</div>
+        </div>
+      </div>
+
+      <!-- Split Layout: Pipeline Snapshot & Match Gauge -->
+      <div class="dashboard-split-grid">
+        <!-- Live Pipeline Preview -->
+        <div class="glass-card pipeline-preview-card">
+          <div class="card-header">
+            <h3>Autonomous Agent Pipeline</h3>
+            <span class="status-indicator live-pulse">Active Engine</span>
+          </div>
+          <p class="section-desc">Real-time visualization of ATRIA's multi-agent opportunity processing pipeline.</p>
+          
+          <div class="pipeline-flow-mini">
+            <div class="flow-step done">
+              <div class="step-circle">&#10003;</div>
+              <div class="step-info">
+                <span class="step-name">Research</span>
+                <span class="step-desc">Opportunity Parsed</span>
+              </div>
+            </div>
+            <div class="flow-connector active"></div>
+            <div class="flow-step done">
+              <div class="step-circle">&#10003;</div>
+              <div class="step-info">
+                <span class="step-name">Analysis</span>
+                <span class="step-desc">88% Match Score</span>
+              </div>
+            </div>
+            <div class="flow-connector active"></div>
+            <div class="flow-step active">
+              <div class="step-circle pulsating">3</div>
+              <div class="step-info">
+                <span class="step-name">Writing</span>
+                <span class="step-desc">Tailoring Docs</span>
+              </div>
+            </div>
+            <div class="flow-connector"></div>
+            <div class="flow-step pending">
+              <div class="step-circle">4</div>
+              <div class="step-info">
+                <span class="step-name">Decision</span>
+                <span class="step-desc">Awaiting Approval</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Job Match Score Gauge & Quick Generator -->
+        <div class="glass-card match-gauge-card">
+          <div class="gauge-wrapper">
+            <svg class="circular-chart" viewBox="0 0 36 36">
+              <path class="circle-bg" d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831"/>
+              <path class="circle-progress" stroke-dasharray="88, 100" d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831"/>
+              <text x="18" y="20.35" class="percentage">88%</text>
+            </svg>
+            <div class="gauge-details">
+              <h4>Candidate Alignment</h4>
+              <p>Strong technical match with Anthropic AI Engineer requirements.</p>
+            </div>
+          </div>
+
+          <div class="quick-generator">
+            <div class="generator-header">
+              <span class="sparkle">&#10024;</span>
+              <strong>Cover Letter Generator</strong>
+            </div>
+            <p class="gen-sub">Generate tailored motivation statement with 1 click.</p>
+            <button id="btnQuickGenCover" class="btn-gradient-sm">Generate Cover Letter</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Recent Tracker Table Preview -->
+      <div class="glass-card tracker-preview-card">
+        <div class="card-header">
+          <h3>Recent Applications</h3>
+          <button class="btn-link" id="linkViewAllKanban">View Kanban Board &rarr;</button>
+        </div>
+        <div class="table-container">
+          <table class="atria-table">
+            <thead>
+              <tr>
+                <th>Role & Company</th>
+                <th>Category</th>
+                <th>Match</th>
+                <th>Status</th>
+                <th>Submitted</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody id="dashboardAppsTableBody">
+              <!-- Dynamically populated -->
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: AGENT PIPELINE VISUALIZER -->
+    <section id="tab-pipeline" class="tab-content">
+      <div class="pipeline-hero-header">
+        <h2>Multi-Agent Autonomous Execution Pipeline</h2>
+        <p>ATRIA decomposes application tasks across 4 specialized AI roles that coordinate to deliver verified submissions.</p>
+      </div>
+
+      <div class="agent-flow-container">
+        <!-- 1. Research Agent -->
+        <div class="agent-card agent-research">
+          <div class="agent-card-header">
+            <div class="agent-badge">
+              <span class="agent-dot green"></span>
+              <span class="agent-role">RESEARCH AGENT</span>
+            </div>
+            <span class="agent-state">Active</span>
+          </div>
+          <div class="agent-progress-label">
+            <span>SCANNING SOURCES</span>
+            <span class="pct">100%</span>
+          </div>
+          <div class="progress-bar-track">
+            <div class="progress-bar-fill green-bar" style="width: 100%;"></div>
+          </div>
+          <div class="agent-content-box">
+            <div class="doc-icon-grid">
+              <div class="doc-icon active">&#128196;</div>
+              <div class="doc-arrow">&rarr;</div>
+              <div class="doc-icon active">&#128196;</div>
+              <div class="doc-arrow">&rarr;</div>
+              <div class="doc-icon active">&#128196;</div>
+            </div>
+            <p class="agent-task-desc">Extracted job requirements, portal DOM structure, and required file inputs.</p>
+          </div>
+        </div>
+
+        <div class="neon-flow-line line-green-yellow"></div>
+
+        <!-- 2. Analysis Agent -->
+        <div class="agent-card agent-analysis">
+          <div class="agent-card-header">
+            <div class="agent-badge">
+              <span class="agent-dot yellow"></span>
+              <span class="agent-role">ANALYSIS AGENT</span>
+            </div>
+            <span class="agent-state">Processing</span>
+          </div>
+          <div class="agent-progress-label">
+            <span>SYNTHESIZING DATA</span>
+            <span class="pct">95%</span>
+          </div>
+          <div class="progress-bar-track">
+            <div class="progress-bar-fill yellow-bar" style="width: 95%;"></div>
+          </div>
+          <div class="agent-content-box">
+            <div class="mini-chart">
+              <div class="bar" style="height: 40%"></div>
+              <div class="bar" style="height: 65%"></div>
+              <div class="bar" style="height: 85%"></div>
+              <div class="bar" style="height: 100%"></div>
+            </div>
+            <p class="agent-task-desc">Evaluated hard criteria (degree, experience) and computed 88% semantic alignment.</p>
+          </div>
+        </div>
+
+        <div class="neon-flow-line line-yellow-cyan"></div>
+
+        <!-- 3. Writing Agent -->
+        <div class="agent-card agent-writing active-stage">
+          <div class="agent-card-header">
+            <div class="agent-badge">
+              <span class="agent-dot cyan"></span>
+              <span class="agent-role">WRITING AGENT</span>
+            </div>
+            <span class="agent-state">Composing</span>
+          </div>
+          <div class="agent-progress-label">
+            <span>DRAFTING APPLICATION</span>
+            <span class="pct">75%</span>
+          </div>
+          <div class="progress-bar-track">
+            <div class="progress-bar-fill cyan-bar" style="width: 75%;"></div>
+          </div>
+          <div class="agent-content-box text-editor-preview">
+            <div class="code-badge">Document v2.1</div>
+            <p class="code-text">"Dear Hiring Team, with proven expertise in autonomous agent systems and distributed LLM pipelines..."</p>
+          </div>
+        </div>
+
+        <div class="neon-flow-line line-cyan-orange"></div>
+
+        <!-- 4. Decision Agent -->
+        <div class="agent-card agent-decision">
+          <div class="agent-card-header">
+            <div class="agent-badge">
+              <span class="agent-dot orange"></span>
+              <span class="agent-role">DECISION AGENT</span>
+            </div>
+            <span class="agent-state">Finalizing</span>
+          </div>
+          <div class="agent-progress-label">
+            <span>HUMAN APPROVAL GATE</span>
+            <span class="pct">Ready</span>
+          </div>
+          <div class="progress-bar-track">
+            <div class="progress-bar-fill orange-bar" style="width: 50%;"></div>
+          </div>
+          <div class="agent-content-box checklist-box">
+            <div class="check-item"><span class="chk">&#10003;</span> Qualifications Verified</div>
+            <div class="check-item"><span class="chk">&#10003;</span> Anti-Hallucination Guard Passed</div>
+            <div class="check-item pending"><span class="chk">&#9675;</span> Awaiting User Approval Token</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3: KANBAN TRACKER -->
+    <section id="tab-tracker" class="tab-content">
+      <div class="section-top-bar">
+        <h2>Application Tracker</h2>
+        <div class="tracker-filters">
+          <button class="filter-btn active" data-filter="all">All</button>
+          <button class="filter-btn" data-filter="job">Jobs</button>
+          <button class="filter-btn" data-filter="fellowship">Fellowships</button>
+          <button class="filter-btn" data-filter="scholarship">Scholarships</button>
+        </div>
+      </div>
+
+      <!-- Kanban Board -->
+      <div class="kanban-board">
+        <!-- Column 1: Applied -->
+        <div class="kanban-column" data-status="submitted">
+          <div class="column-header">
+            <span class="col-title">Applied / Submitted</span>
+            <span class="col-count" id="countSubmitted">1</span>
+          </div>
+          <div class="kanban-cards" id="colSubmitted">
+            <!-- Cards injected dynamically -->
+          </div>
+        </div>
+
+        <!-- Column 2: In Review -->
+        <div class="kanban-column" data-status="in_review">
+          <div class="column-header">
+            <span class="col-title">In Review</span>
+            <span class="col-count" id="countInReview">1</span>
+          </div>
+          <div class="kanban-cards" id="colInReview">
+            <!-- Cards injected dynamically -->
+          </div>
+        </div>
+
+        <!-- Column 3: Interview -->
+        <div class="kanban-column" data-status="interview">
+          <div class="column-header">
+            <span class="col-title">Interview</span>
+            <span class="col-count" id="countInterview">1</span>
+          </div>
+          <div class="kanban-cards" id="colInterview">
+            <!-- Cards injected dynamically -->
+          </div>
+        </div>
+
+        <!-- Column 4: Offer -->
+        <div class="kanban-column" data-status="offered">
+          <div class="column-header">
+            <span class="col-title">Offer</span>
+            <span class="col-count" id="countOffered">0</span>
+          </div>
+          <div class="kanban-cards" id="colOffered">
+            <!-- Cards injected dynamically -->
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 4: MY RESUMES & CANDIDATE PROFILE -->
+    <section id="tab-resumes" class="tab-content">
+      <div class="section-top-bar">
+        <div>
+          <h2>Candidate Intelligence & Profile Store</h2>
+          <p style="color:#94a3b8; font-size:13px; margin-top:4px;">Upload your resume once. ATRIA extracts, validates, and securely persists your verified candidate profile for instant multi-portal applications.</p>
+        </div>
+        <label class="btn-primary file-upload-btn" style="cursor:pointer;">
+          <span>⚡ Upload Resume</span>
+          <input type="file" id="resumeFileInput" accept=".pdf,.docx,.txt" style="display:none;">
+        </label>
+      </div>
+
+      <!-- Current Resume Badge & Status Card -->
+      <div id="resumeStatusBanner" style="display:flex; justify-content:space-between; align-items:center; background:linear-gradient(135deg, rgba(16, 185, 129, 0.08), rgba(15, 23, 42, 0.7)); border:1px solid rgba(16, 185, 129, 0.3); border-radius:12px; padding:14px 20px; margin-bottom:20px;">
+        <div style="display:flex; align-items:center; gap:12px;">
+          <div style="font-size:24px;">📄</div>
+          <div>
+            <div style="font-weight:700; color:#f8fafc; font-size:14px;" id="currentResumeFileName">No resume uploaded yet</div>
+            <div style="color:#10b981; font-size:12px; font-weight:600;" id="currentResumeStatusText">Upload a PDF, DOCX or TXT resume to build your reusable profile</div>
+          </div>
+        </div>
+        <button type="button" id="btnTriggerResumeUpload" class="btn-secondary" style="font-size:12px; padding:8px 14px;">Browse File</button>
+      </div>
+
+      <!-- Drag & Drop Zone -->
+      <div class="upload-dropzone" id="resumeDropzone" style="margin-bottom:24px;">
+        <div class="dropzone-icon">&#128196;</div>
+        <h3>Drag & drop your resume here, or browse files</h3>
+        <p>Supports PDF, DOCX, TXT. ATRIA automatically extracts your candidate profile and builds reusable variants.</p>
+        <span class="security-badge">&#128274; Client-Side Secure Storage. Never shared without permission.</span>
+      </div>
+
+      <!-- Candidate Profile Edit & Verification Card -->
+      <div class="glass-card profile-preview-card" id="profileCard">
+        <div class="card-header" style="border-bottom:1px solid rgba(255,255,255,0.08); padding-bottom:16px; margin-bottom:20px;">
+          <div>
+            <h3 id="profileFullName" style="font-size:18px; color:#f8fafc; margin-bottom:4px;">Candidate Profile</h3>
+            <span class="profile-headline" id="profileHeadline" style="color:#38bdf8; font-size:13px; font-weight:600;">Verified Candidate Information</span>
+          </div>
+          <div style="display:flex; align-items:center; gap:12px;">
+            <button type="button" id="btnSaveCandidateProfile" class="btn-primary" style="padding:8px 18px; font-size:13px; font-weight:700; background:#10b981; border-color:#059669;">
+              ✓ Save Verified Profile
+            </button>
+          </div>
+        </div>
+
+        <!-- Personal Information Editable Fields Grid -->
+        <div style="margin-bottom:24px;">
+          <h4 style="color:#e2e8f0; font-size:14px; margin-bottom:12px; display:flex; align-items:center; gap:6px;">
+            <span>👤</span> Personal & Contact Details (Auto-filled on Applications)
+          </h4>
+          <div style="display:grid; grid-template-columns:repeat(auto-fill, minmax(260px, 1fr)); gap:14px;">
+            <div>
+              <label style="font-size:11px; color:#94a3b8; font-weight:600; display:block; margin-bottom:4px;">Full Name *</label>
+              <input type="text" id="inputProfileFullName" placeholder="e.g. Alex Mercer" style="width:100%; padding:10px 14px; border-radius:8px; border:1px solid rgba(255,255,255,0.12); background:rgba(15,23,42,0.8); color:#f8fafc; font-size:13px; outline:none;">
+            </div>
+            <div>
+              <label style="font-size:11px; color:#94a3b8; font-weight:600; display:block; margin-bottom:4px;">Email Address *</label>
+              <input type="email" id="inputProfileEmail" placeholder="e.g. alex@example.com" style="width:100%; padding:10px 14px; border-radius:8px; border:1px solid rgba(255,255,255,0.12); background:rgba(15,23,42,0.8); color:#f8fafc; font-size:13px; outline:none;">
+            </div>
+            <div>
+              <label style="font-size:11px; color:#94a3b8; font-weight:600; display:block; margin-bottom:4px;">Phone Number *</label>
+              <input type="tel" id="inputProfilePhone" placeholder="e.g. +1 (555) 234-5678" style="width:100%; padding:10px 14px; border-radius:8px; border:1px solid rgba(255,255,255,0.12); background:rgba(15,23,42,0.8); color:#f8fafc; font-size:13px; outline:none;">
+            </div>
+            <div>
+              <label style="font-size:11px; color:#94a3b8; font-weight:600; display:block; margin-bottom:4px;">Current Location / City</label>
+              <input type="text" id="inputProfileLocation" placeholder="e.g. San Francisco, CA" style="width:100%; padding:10px 14px; border-radius:8px; border:1px solid rgba(255,255,255,0.12); background:rgba(15,23,42,0.8); color:#f8fafc; font-size:13px; outline:none;">
+            </div>
+            <div>
+              <label style="font-size:11px; color:#94a3b8; font-weight:600; display:block; margin-bottom:4px;">LinkedIn Profile URL</label>
+              <input type="url" id="inputProfileLinkedIn" placeholder="https://linkedin.com/in/..." style="width:100%; padding:10px 14px; border-radius:8px; border:1px solid rgba(255,255,255,0.12); background:rgba(15,23,42,0.8); color:#f8fafc; font-size:13px; outline:none;">
+            </div>
+            <div>
+              <label style="font-size:11px; color:#94a3b8; font-weight:600; display:block; margin-bottom:4px;">GitHub Profile URL</label>
+              <input type="url" id="inputProfileGitHub" placeholder="https://github.com/..." style="width:100%; padding:10px 14px; border-radius:8px; border:1px solid rgba(255,255,255,0.12); background:rgba(15,23,42,0.8); color:#f8fafc; font-size:13px; outline:none;">
+            </div>
+            <div>
+              <label style="font-size:11px; color:#94a3b8; font-weight:600; display:block; margin-bottom:4px;">Portfolio / Website</label>
+              <input type="url" id="inputProfilePortfolio" placeholder="https://..." style="width:100%; padding:10px 14px; border-radius:8px; border:1px solid rgba(255,255,255,0.12); background:rgba(15,23,42,0.8); color:#f8fafc; font-size:13px; outline:none;">
+            </div>
+            <div>
+              <label style="font-size:11px; color:#94a3b8; font-weight:600; display:block; margin-bottom:4px;">Notice Period / Availability</label>
+              <input type="text" id="inputProfileNoticePeriod" placeholder="e.g. Immediately / 2 weeks" style="width:100%; padding:10px 14px; border-radius:8px; border:1px solid rgba(255,255,255,0.12); background:rgba(15,23,42,0.8); color:#f8fafc; font-size:13px; outline:none;">
+            </div>
+          </div>
+        </div>
+
+        <div class="profile-sections-grid">
+          <div class="profile-sec">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+              <h4 style="margin:0;">Extracted Skills</h4>
+              <span style="font-size:11px; color:#94a3b8;" id="skillsCountBadge">0 skills</span>
+            </div>
+            <div class="skills-pill-group" id="profileSkillsPills">
+              <!-- Dynamically populated -->
+            </div>
+            <div style="display:flex; gap:8px; margin-top:10px;">
+              <input type="text" id="inputAddSkill" placeholder="Add a skill (e.g. PyTorch)..." style="flex:1; padding:6px 10px; border-radius:6px; border:1px solid rgba(255,255,255,0.12); background:rgba(15,23,42,0.6); color:#f8fafc; font-size:12px; outline:none;">
+              <button type="button" id="btnAddSkill" class="btn-secondary" style="padding:6px 12px; font-size:12px;">+ Add</button>
+            </div>
+          </div>
+
+          <div class="profile-sec">
+            <h4>Work Experience</h4>
+            <div id="profileExpList" class="exp-list">
+              <!-- Dynamically populated -->
+            </div>
+          </div>
+
+          <div class="profile-sec">
+            <h4>Education & Projects</h4>
+            <div id="profileEduList" class="edu-list" style="margin-bottom:12px;">
+              <!-- Dynamically populated -->
+            </div>
+            <div id="profileProjectsList" class="projects-list">
+              <!-- Dynamically populated -->
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 5: OPPORTUNITIES DISCOVERY -->
+    <section id="tab-opportunities" class="tab-content">
+      <div class="section-top-bar">
+        <h2>Discovered Opportunities</h2>
+        <div class="search-input-wrapper">
+          <input type="text" id="oppSearchInput" placeholder="Filter by title, company, or keyword...">
+        </div>
+      </div>
+
+      <div class="opportunities-grid" id="opportunitiesGrid">
+        <!-- Injected dynamically -->
+      </div>
+    </section>
+
+    <!-- TAB 6: INTERVIEW PREP & FOLLOW-UP -->
+    <section id="tab-interview" class="tab-content">
+      <div class="section-top-bar">
+        <h2>Interview Preparation & Recruiter Follow-up</h2>
+      </div>
+
+      <div class="interview-prep-grid">
+        <!-- Question Briefings -->
+        <div class="glass-card interview-card">
+          <h3>Role-Tailored Technical & System Design Questions</h3>
+          <p class="section-sub">Cross-referenced with your matched skills and target position requirements.</p>
+          <div class="qa-accordion" id="interviewQuestionsList">
+            <!-- Populated dynamically -->
+          </div>
+        </div>
+
+        <!-- Follow-up Email Generator -->
+        <div class="glass-card email-gen-card">
+          <h3>Recruiter Correspondence Assistant</h3>
+          <p class="section-sub">Generate polished professional follow-up communications.</p>
+          
+          <div class="form-group">
+            <label>Communication Type:</label>
+            <select id="selectEmailType">
+              <option value="thank_you">Post-Interview Thank You (Within 24 Hours)</option>
+              <option value="post_application">Post-Application Follow-Up (After 7-10 Days)</option>
+              <option value="status_inquiry">Hiring Timeline & Status Inquiry</option>
+              <option value="offer_negotiation">Offer Discussion & Negotiation</option>
+            </select>
+          </div>
+
+          <div class="form-group">
+            <label>Subject:</label>
+            <input type="text" id="emailSubject" class="form-input" readonly>
+          </div>
+
+          <div class="form-group">
+            <label>Draft Email Body:</label>
+            <textarea id="emailBody" class="form-textarea" rows="10"></textarea>
+          </div>
+
+          <div class="email-actions">
+            <button id="btnCopyEmail" class="btn-primary">Copy to Clipboard</button>
+            <span class="timing-hint" id="emailTimingHint">Send within 24 hours of the interview.</span>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Human Approval Modal -->
+  <div class="modal-overlay" id="approvalModal" style="display:none;">
+    <div class="modal-dialog glass-card">
+      <div class="modal-header">
+        <h3>&#128274; Pre-Submission Human Verification</h3>
+        <button class="modal-close" id="btnCloseApprovalModal">&times;</button>
+      </div>
+      <div class="modal-body">
+        <p class="modal-intro">
+          ATRIA requires explicit human approval before any application is submitted. Review the populated form data and verify all statements.
+        </p>
+        <div class="review-fields-table" id="modalReviewFields">
+          <!-- Injected dynamically -->
+        </div>
+        <div class="legal-consent-box">
+          <label class="checkbox-container">
+            <input type="checkbox" id="chkUserConsent">
+            <span class="checkmark"></span>
+            I certify that the candidate information and attached documents are accurate and I authorize submission of this application.
+          </label>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn-ghost" id="btnRejectSubmission">Revise / Cancel</button>
+        <button class="btn-primary" id="btnConfirmSubmission" disabled>Approve & Submit Application</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="applications.js"></script>
+</body>
+</html>
