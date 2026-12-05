@@ -4,6 +4,13 @@
  * Kanban board drag-and-drop, resume upload, and human approval modals.
  */
 
+let cachedWindowId = null;
+if (globalThis.chrome?.windows?.getCurrent) {
+  chrome.windows.getCurrent().then((w) => {
+    if (w?.id) cachedWindowId = w.id;
+  }).catch(() => {});
+}
+
 // Safe background message dispatcher
 async function sendBackground(action, payload = {}) {
   return new Promise((resolve, reject) => {
@@ -801,14 +808,11 @@ function setupInstantApply() {
       return;
     }
 
-    // Open Side Panel immediately inside the user gesture for live split-screen narration
-    if (globalThis.chrome?.sidePanel?.open && globalThis.chrome?.windows?.getCurrent) {
+    // Open Side Panel synchronously inside the user gesture for live split-screen narration
+    if (cachedWindowId && globalThis.chrome?.sidePanel?.open) {
       try {
-        chrome.windows.getCurrent((win) => {
-          if (win?.id) {
-            chrome.sidePanel.open({ windowId: win.id }).catch(() => {});
-          }
-        });
+        chrome.sidePanel.setOptions?.({ path: 'src/ui/sidepanel.html', enabled: true })?.catch?.(() => {});
+        chrome.sidePanel.open({ windowId: cachedWindowId }).catch(() => {});
       } catch {}
     }
 

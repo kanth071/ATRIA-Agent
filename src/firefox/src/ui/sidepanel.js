@@ -17214,6 +17214,45 @@ settingsBtn.addEventListener('click', () => {
   chrome.runtime.openOptionsPage();
 });
 
+let liveApplyClaimInFlight = false;
+async function claimAndRunLiveApplyPrompt(tabId) {
+  const numericTabId = Number(tabId);
+  if (!Number.isFinite(numericTabId) || liveApplyClaimInFlight) return false;
+  liveApplyClaimInFlight = true;
+  try {
+    const claimed = await chrome.runtime.sendMessage({
+      action: 'app_claim_live_apply_prompt',
+      tabId: numericTabId,
+    }).catch(() => null);
+    if (!claimed?.ok || !claimed.prompt) return false;
+    await sendMessage({
+      __mode: 'act',
+      __agentPrompt: claimed.prompt,
+      __agentDisplayText: claimed.displayText || '⚡ Apply to this job in real time',
+      __agentTabId: claimed.tabId || numericTabId,
+    });
+    return true;
+  } catch (err) {
+    console.warn('[ATRIA] Live apply execution failed:', err);
+    return false;
+  } finally {
+    liveApplyClaimInFlight = false;
+  }
+}
+
+chrome.runtime.onMessage.addListener((msg) => {
+  if (msg?.target !== 'sidepanel' || msg.action !== 'atria_live_apply_prompt') return;
+  void claimAndRunLiveApplyPrompt(msg.tabId);
+});
+
+if (globalThis.chrome?.tabs?.query) {
+  chrome.tabs.query({ active: true, lastFocusedWindow: true }).then(([activeTab]) => {
+    if (activeTab?.id) {
+      void claimAndRunLiveApplyPrompt(activeTab.id);
+    }
+  }).catch(() => {});
+}
+
 const liveApplyBtn = document.getElementById('btn-live-apply');
 liveApplyBtn?.addEventListener('click', async () => {
   liveApplyBtn.disabled = true;
@@ -17222,9 +17261,17 @@ liveApplyBtn?.addEventListener('click', async () => {
     const res = await chrome.runtime.sendMessage({
       action: 'app_apply_live_agent',
       tabId: activeTab?.id || null,
-      url: activeTab?.url || ''
+      url: activeTab?.url || '',
+      fromSidepanel: true,
     });
-    if (res && !res.ok && res.error) {
+    if (res?.ok && res.prompt) {
+      await sendMessage({
+        __mode: 'act',
+        __agentPrompt: res.prompt,
+        __agentDisplayText: res.displayText || '⚡ Apply to this job in real time',
+        __agentTabId: res.tabId || activeTab?.id,
+      });
+    } else if (res && !res.ok && res.error) {
       alert(res.error);
     }
   } catch (err) {

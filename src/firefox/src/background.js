@@ -1906,6 +1906,7 @@ chrome.runtime.onMessage.addListener((msg, sender) => {
 // Tracks the pending 250 ms retry timer per tab so it can be cancelled if the
 // tab navigates before the timer fires.
 const pendingContextMenuNotifications = new Map();
+const pendingLiveApplyPrompts = new Map();
 
 function notifySidePanelOfContextMenuPrompt(payload) {
   const tabId = payload.tabId;
@@ -3844,25 +3845,77 @@ async function handleMessage(msg, sender) {
           resumeAttachment?.fileName ? `- Resume File: ${resumeAttachment.fileName}` : '',
           '',
           'INSTRUCTIONS:',
-          '1. If you are on a job listing or portal sign-in gate, click "Apply", "Apply Now", or "Apply as Guest" / "Continue" to reach the application form.',
+          '1. Dismiss any cookie banner, popup, or email-alert modal (for example, click "No, thanks", "Close", or "Dismiss") if it blocks the page, then click "Apply", "Apply Now", "Apply for this job", or "Apply as Guest" / "Continue" to reach the application form.',
           '2. Fill every visible form field, dropdown, radio button, and checkbox accurately using ONLY the verified candidate profile above. Never put essay prose into name, email, phone, or dropdown fields.',
           '3. Proceed through multi-step application pages (e.g., Next / Continue) as needed.',
           '4. IMPORTANT: STOP right before clicking the final "Submit" / "Submit Application" button and ask the user to review and confirm before submitting.'
         ].filter((line) => line !== '');
 
-        const runResult = await launchDetachedRun('chat', {
-          tabId,
-          mode: 'act',
-          text: promptLines.join('\n'),
-          foreground: true
-        }, sender);
+        const prompt = promptLines.join('\n');
+        const displayText = targetUrl
+          ? `⚡ Apply to ${targetUrl}`
+          : '⚡ Apply to this job in real time';
+
+        if (tabId) {
+          panelTabs.add(tabId);
+          savePanelTabs();
+          if (globalThis.chrome?.sidePanel?.setOptions) {
+            await chrome.sidePanel.setOptions({ tabId, path: 'src/ui/sidepanel.html', enabled: true }).catch(() => {});
+          }
+        }
+
+        if (msg.fromSidepanel === true) {
+          return {
+            ok: true,
+            tabId,
+            windowId,
+            prompt,
+            displayText,
+          };
+        }
+
+        if (tabId) {
+          const payload = { tabId, prompt, displayText, createdAt: Date.now() };
+          pendingLiveApplyPrompts.set(tabId, payload);
+          const broadcast = () => {
+            if (!pendingLiveApplyPrompts.has(tabId)) return;
+            chrome.runtime.sendMessage({
+              target: 'sidepanel',
+              action: 'atria_live_apply_prompt',
+              tabId,
+              prompt,
+              displayText,
+            }).catch(() => {});
+          };
+          broadcast();
+          setTimeout(broadcast, 300);
+          setTimeout(broadcast, 700);
+          setTimeout(() => {
+            if (pendingLiveApplyPrompts.has(tabId)) {
+              pendingLiveApplyPrompts.delete(tabId);
+              launchDetachedRun('chat', {
+                tabId,
+                mode: 'act',
+                text: prompt,
+                foreground: true,
+              }, sender);
+            }
+          }, 1400);
+        }
 
         return {
           ok: true,
           tabId,
           windowId,
-          requestId: runResult?.requestId || null
         };
+      }
+      case 'app_claim_live_apply_prompt': {
+        const claimTabId = Number(msg.tabId);
+        if (!Number.isFinite(claimTabId)) return { ok: false };
+        const entry = pendingLiveApplyPrompts.get(claimTabId);
+        if (!entry) return { ok: false };
+        pendingLiveApplyPrompts.delete(claimTabId);
+        return { ok: true, ...entry };
       }
       case 'app_approve_instant_application':
         return await applicationEngine.approveInstantApplication(msg.workflowId, msg.approvalToken, msg.reviewId);
