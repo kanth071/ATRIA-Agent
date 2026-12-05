@@ -12660,9 +12660,9 @@ export class Agent extends LoopDetector {
         }
       }
       let newTab = null;
-      // Poll for up to ~900ms — the new tab needs a few ticks to appear
+      // Poll for up to ~1500ms — the new tab needs a few ticks to appear
       // and for the browser to populate its URL past about:blank/newtab.
-      for (let i = 0; i < 9; i++) {
+      for (let i = 0; i < 15; i++) {
         await new Promise(r => setTimeout(r, 100));
         const all = await chrome.tabs.query({});
         const candidate = all.find(t =>
@@ -12690,8 +12690,9 @@ export class Agent extends LoopDetector {
         return null;
       }
       const closedTabId = newTab.id;
+      const wasActive = newTab.active === true;
       try { await chrome.tabs.remove(newTab.id); } catch {}
-      try { await chrome.tabs.update(tabId, { url: targetUrl }); } catch {}
+      try { await chrome.tabs.update(tabId, { url: targetUrl, ...(wasActive ? { active: true } : {}) }); } catch {}
       // Give the source tab a beat to commit the navigation so follow-up
       // screenshots/reads don't race the load.
       await new Promise(r => setTimeout(r, 200));

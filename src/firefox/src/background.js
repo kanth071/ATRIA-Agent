@@ -1907,6 +1907,29 @@ chrome.runtime.onMessage.addListener((msg, sender) => {
 // tab navigates before the timer fires.
 const pendingContextMenuNotifications = new Map();
 const pendingLiveApplyPrompts = new Map();
+const liveApplyActiveTabs = new Map();
+
+globalThis.chrome?.tabs?.onCreated?.addListener?.((newTab) => {
+  const openerTabId = newTab?.openerTabId;
+  if (!openerTabId || !newTab?.id) return;
+  const expiresAt = liveApplyActiveTabs.get(openerTabId);
+  if (!expiresAt || expiresAt < Date.now()) {
+    liveApplyActiveTabs.delete(openerTabId);
+    return;
+  }
+  setTimeout(async () => {
+    try {
+      const activeRun = runUiJournal.get(openerTabId);
+      if (!activeRun || activeRun.endedAt != null) return;
+      const tabInfo = await chrome.tabs.get(newTab.id).catch(() => null);
+      if (!tabInfo) return;
+      const targetUrl = tabInfo.pendingUrl || tabInfo.url || '';
+      if (!targetUrl || !/^https?:\/\//i.test(targetUrl)) return;
+      await chrome.tabs.remove(newTab.id).catch(() => {});
+      await chrome.tabs.update(openerTabId, { url: targetUrl, active: true }).catch(() => {});
+    } catch {}
+  }, 1800);
+});
 
 function notifySidePanelOfContextMenuPrompt(payload) {
   const tabId = payload.tabId;
@@ -3857,6 +3880,7 @@ async function handleMessage(msg, sender) {
           : '⚡ Apply to this job in real time';
 
         if (tabId) {
+          liveApplyActiveTabs.set(tabId, Date.now() + 15 * 60 * 1000);
           panelTabs.add(tabId);
           savePanelTabs();
           if (globalThis.chrome?.sidePanel?.setOptions) {
