@@ -15,8 +15,8 @@ export class FormIntelligence {
     return [
       {
         field: 'personal.fullName',
-        patterns: [/full[\s_-]?name/i, /^name$/i, /your[\s_-]?name/i, /candidate[\s_-]?name/i, /legal[\s_-]?name/i],
-        exclude: [/first/i, /last/i, /middle/i, /company/i, /school/i]
+        patterns: [/full[\s_-]?name/i, /\byour[\s_-]?name\b/i, /\bcandidate[\s_-]?name\b/i, /\blegal[\s_-]?name\b/i, /^name\b/i, /\bfullname\b/i],
+        exclude: [/first/i, /last/i, /middle/i, /company/i, /school/i, /college/i, /university/i, /organization/i, /project/i, /file/i, /user[\s_-]?name/i, /father/i, /mother/i]
       },
       {
         field: 'personal.firstName',
@@ -30,13 +30,13 @@ export class FormIntelligence {
       },
       {
         field: 'personal.email',
-        patterns: [/e[\s_-]?mail/i, /^email[\s_-]?address$/i],
-        types: ['email']
+        patterns: [/e[\s_-]?mail/i, /email[\s_-]?address/i, /mail[\s_-]?id/i],
+        exclude: [/emergency/i, /referrer/i, /recruiter/i]
       },
       {
         field: 'personal.phone',
-        patterns: [/phone/i, /mobile/i, /telephone/i, /cell/i, /contact[\s_-]?number/i],
-        types: ['tel']
+        patterns: [/phone/i, /mobile/i, /telephone/i, /\bcell\b/i, /contact[\s_-]?number/i, /contact[\s_-]?no/i, /whatsapp/i, /calling[\s_-]?number/i],
+        exclude: [/emergency/i]
       },
       {
         field: 'personal.location',
@@ -104,8 +104,16 @@ export class FormIntelligence {
         patterns: [/cover[\s_-]?letter/i, /letter[\s_-]?of[\s_-]?motivation/i, /motivation[\s_-]?statement/i]
       },
       {
+        field: 'job.position',
+        patterns: [/job[\s_-]?position/i, /position[\s_-]?applied/i, /role[\s_-]?applied/i, /applying[\s_-]?for/i, /desired[\s_-]?role/i, /job[\s_-]?title/i]
+      },
+      {
+        field: 'legal.verification',
+        patterns: [/verification[\s_-]?step/i, /\bcertify\b/i, /\backnowledge\b/i, /\bterms\b/i, /confirm[\s_-]?details/i, /two[\s_-]?confirmation/i]
+      },
+      {
         field: 'questions.customAnswer',
-        patterns: [/why[\s_-]?do[\s_-]?you/i, /tell[\s_-]?us[\s_-]?about/i, /describe/i, /fit[\s_-]?for[\s_-]?role/i, /motivation/i]
+        patterns: [/why[\s_-]?do[\s_-]?you/i, /tell[\s_-]?us[\s_-]?about/i, /describe[\s_-]?(a|your)/i, /fit[\s_-]?for[\s_-]?(this[\s_-]?)?role/i, /motivation/i, /additional[\s_-]?information/i]
       }
     ];
   }
@@ -125,15 +133,26 @@ export class FormIntelligence {
     let bestMatch = null;
     let highestConfidence = 0;
 
+    if (inputType === 'email') {
+      bestMatch = 'personal.email';
+      highestConfidence = 0.98;
+    } else if (inputType === 'tel') {
+      bestMatch = 'personal.phone';
+      highestConfidence = 0.98;
+    } else if (inputType === 'file') {
+      bestMatch = 'documents.resume';
+      highestConfidence = 0.98;
+    }
+
     for (const matcher of this.FIELD_MATCHERS) {
       if (matcher.types && !matcher.types.includes(inputType)) continue;
       if (matcher.exclude && matcher.exclude.some(ex => ex.test(signature))) continue;
 
       for (const pattern of matcher.patterns) {
         if (pattern.test(signature)) {
-          let conf = 0.8;
-          if (field.label && pattern.test(field.label)) conf = 0.95;
-          if (field.name && pattern.test(field.name)) conf = Math.max(conf, 0.9);
+          let conf = 0.85;
+          if (field.label && pattern.test(field.label)) conf = 0.96;
+          if (field.name && pattern.test(field.name)) conf = Math.max(conf, 0.92);
 
           if (conf > highestConfidence) {
             highestConfidence = conf;
@@ -157,7 +176,7 @@ export class FormIntelligence {
       handlingCase = FIELD_HANDLING_CASES.CASE_E_JOB_SPECIFIC;
       highestConfidence = Math.max(highestConfidence, generated.confidence);
     } else if (bestMatch) {
-      proposedValue = this._resolveCandidateValue(bestMatch, profile);
+      proposedValue = this._resolveCandidateValue(bestMatch, profile, jobContext, field);
       if (proposedValue) {
         handlingCase = (profile.verifiedByUser !== false && highestConfidence >= 0.85)
           ? FIELD_HANDLING_CASES.CASE_A_VERIFIED
@@ -176,13 +195,17 @@ export class FormIntelligence {
     const fieldKey = (bestMatch || '').split('.').pop() || 'unknown';
 
     return {
+      atriaFieldIdx: field.atriaFieldIdx != null ? field.atriaFieldIdx : null,
       index: field.index != null ? field.index : null,
+      domId: field.id || '',
       id: field.id || field.name || `field_${Math.random().toString(36).slice(2, 7)}`,
       elementId: field.id || field.name || `field_${Math.random().toString(36).slice(2, 7)}`,
       name: field.name || '',
       label: field.label || field.placeholder || field.name || 'Unlabeled field',
       type: inputType,
       tag: field.tag || 'input',
+      role: field.role || '',
+      options: Array.isArray(field.options) ? field.options : [],
       mappedProperty: bestMatch || 'unknown',
       fieldKey,
       proposedValue,
@@ -212,7 +235,7 @@ export class FormIntelligence {
   /**
    * Helper to retrieve value from candidate profile given property path.
    */
-  static _resolveCandidateValue(propertyPath, profile) {
+  static _resolveCandidateValue(propertyPath, profile, jobContext = {}, field = {}) {
     if (!profile) return '';
 
     if (propertyPath === 'personal.fullName') return profile.personal?.fullName || '';
@@ -242,6 +265,25 @@ export class FormIntelligence {
     if (propertyPath === 'education.fieldOfStudy') return profile.education?.[0]?.fieldOfStudy || '';
     if (propertyPath === 'education.gpa') return profile.education?.[0]?.gpa || '';
     if (propertyPath === 'skills.summary') return (profile.skills || []).map(s => typeof s === 'string' ? s : s.name).join(', ');
+    if (propertyPath === 'job.position') {
+      const targetTitle = jobContext?.title && !/google forms|careers|jobs|application/i.test(jobContext.title)
+        ? jobContext.title
+        : (profile.experience?.[0]?.title || profile.preferences?.targetRole || '');
+      if (Array.isArray(field.options) && field.options.length > 0) {
+        const lowerTarget = targetTitle.toLowerCase();
+        const bestOpt = field.options.find(o => lowerTarget && (o.toLowerCase().includes(lowerTarget) || lowerTarget.includes(o.toLowerCase())))
+          || field.options.find(o => /engineer|developer|ai|ml|data|intern|analyst|software/i.test(o))
+          || field.options[0];
+        return bestOpt || targetTitle;
+      }
+      return targetTitle;
+    }
+    if (propertyPath === 'legal.verification') {
+      if (Array.isArray(field.options) && field.options.length > 0) {
+        return field.options.find(o => /yes|agree|confirm|acknowledge|accept|i do|verified/i.test(o)) || field.options[0];
+      }
+      return 'Yes';
+    }
 
     return '';
   }

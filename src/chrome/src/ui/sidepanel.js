@@ -17214,6 +17214,26 @@ settingsBtn.addEventListener('click', () => {
   chrome.runtime.openOptionsPage();
 });
 
+const liveApplyBtn = document.getElementById('btn-live-apply');
+liveApplyBtn?.addEventListener('click', async () => {
+  liveApplyBtn.disabled = true;
+  try {
+    const [activeTab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true }).catch(() => []);
+    const res = await chrome.runtime.sendMessage({
+      action: 'app_apply_live_agent',
+      tabId: activeTab?.id || null,
+      url: activeTab?.url || ''
+    });
+    if (res && !res.ok && res.error) {
+      alert(res.error);
+    }
+  } catch (err) {
+    console.warn('[ATRIA] Live apply trigger failed:', err);
+  } finally {
+    liveApplyBtn.disabled = false;
+  }
+});
+
 const applicationsBtn = document.getElementById('btn-applications');
 applicationsBtn?.addEventListener('click', () => {
   const url = chrome.runtime.getURL('src/ui/applications.html');

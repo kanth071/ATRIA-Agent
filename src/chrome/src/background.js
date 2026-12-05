@@ -3753,6 +3753,117 @@ async function handleMessage(msg, sender) {
         }
         return await applicationEngine.startInstantApplication({ ...msg, tabId });
       }
+      case 'app_apply_live_agent': {
+        await applicationEngine.initialize();
+        const profile = await applicationEngine.profileStore.getProfile();
+        if (!profile) {
+          return { ok: false, error: 'No verified candidate profile found. Please upload your resume in Candidate Profile first.' };
+        }
+        const resumeAttachment = profile.id
+          ? await applicationEngine.profileStore.getOriginalResume(profile.id).catch(() => null)
+          : null;
+
+        let tabId = msg.tabId || null;
+        let windowId = msg.windowId || null;
+        const targetUrl = String(msg.url || '').trim();
+
+        if (!tabId && targetUrl && globalThis.chrome?.tabs?.query) {
+          const allTabs = await chrome.tabs.query({}).catch(() => []);
+          const cleanUrl = targetUrl.split('?')[0].replace(/\/+$/, '');
+          const matchedTab = allTabs.find((t) => t.url && t.url.split('?')[0].replace(/\/+$/, '') === cleanUrl);
+          if (matchedTab?.id) {
+            tabId = matchedTab.id;
+            windowId = matchedTab.windowId;
+            await chrome.tabs.update(tabId, { active: true }).catch(() => {});
+          }
+        }
+
+        if (!tabId && targetUrl && globalThis.chrome?.tabs?.create) {
+          const tab = await chrome.tabs.create({ url: targetUrl, active: true });
+          tabId = tab.id;
+          windowId = tab.windowId;
+          await new Promise((resolve) => {
+            const timeout = setTimeout(resolve, 8000);
+            const listener = (tid, changeInfo) => {
+              if (tid === tabId && changeInfo.status === 'complete') {
+                clearTimeout(timeout);
+                chrome.tabs.onUpdated.removeListener(listener);
+                setTimeout(resolve, 500);
+              }
+            };
+            chrome.tabs.onUpdated.addListener(listener);
+          });
+        }
+
+        if (!tabId && globalThis.chrome?.tabs?.query) {
+          const [activeTab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true }).catch(() => []);
+          if (activeTab?.id) {
+            tabId = activeTab.id;
+            windowId = activeTab.windowId;
+          }
+        }
+
+        if (tabId && globalThis.chrome?.tabs?.get) {
+          const tabInfo = await chrome.tabs.get(tabId).catch(() => null);
+          if (tabInfo) {
+            windowId = tabInfo.windowId || windowId;
+            await chrome.tabs.update(tabId, { active: true }).catch(() => {});
+          }
+        }
+        if (windowId && globalThis.chrome?.windows?.update) {
+          await chrome.windows.update(windowId, { focused: true }).catch(() => {});
+        }
+
+        const p = profile.personal || {};
+        const pref = profile.preferences || {};
+        const eduList = Array.isArray(profile.education) ? profile.education : [];
+        const expList = Array.isArray(profile.experience) ? profile.experience : [];
+        const skillsList = Array.isArray(profile.skills) ? profile.skills : [];
+
+        const eduSummary = eduList.map((e) => [e.degree, e.field, e.institution, e.graduationYear].filter(Boolean).join(', ')).filter(Boolean).join(' | ');
+        const expSummary = expList.map((e) => [e.title, e.company, e.duration].filter(Boolean).join(' at ')).filter(Boolean).join(' | ');
+
+        const promptLines = [
+          'Apply to this job application form in real time using ONLY the verified candidate profile below.',
+          targetUrl ? `Target Job URL: ${targetUrl}` : '',
+          msg.jobTitle ? `Target Role: ${msg.jobTitle}` : '',
+          msg.company ? `Target Company: ${msg.company}` : '',
+          '',
+          'VERIFIED CANDIDATE PROFILE (ZERO HALLUCINATION):',
+          `- Full Name: ${p.fullName || ''}`,
+          `- Email: ${p.email || ''}`,
+          `- Phone: ${p.phone || ''}`,
+          `- Location: ${p.location || ''}`,
+          p.linkedin ? `- LinkedIn: ${p.linkedin}` : '',
+          p.github ? `- GitHub: ${p.github}` : '',
+          p.portfolio ? `- Portfolio: ${p.portfolio}` : '',
+          pref.noticePeriod ? `- Notice Period / Availability: ${pref.noticePeriod}` : '',
+          skillsList.length ? `- Skills: ${skillsList.join(', ')}` : '',
+          expSummary ? `- Experience: ${expSummary}` : '',
+          eduSummary ? `- Education: ${eduSummary}` : '',
+          resumeAttachment?.fileName ? `- Resume File: ${resumeAttachment.fileName}` : '',
+          '',
+          'INSTRUCTIONS:',
+          '1. If you are on a job listing or portal sign-in gate, click "Apply", "Apply Now", or "Apply as Guest" / "Continue" to reach the application form.',
+          '2. Fill every visible form field, dropdown, radio button, and checkbox accurately using ONLY the verified candidate profile above. Never put essay prose into name, email, phone, or dropdown fields.',
+          '3. Proceed through multi-step application pages (e.g., Next / Continue) as needed.',
+          '4. IMPORTANT: STOP right before clicking the final "Submit" / "Submit Application" button and ask the user to review and confirm before submitting.'
+        ].filter((line) => line !== '');
+
+        const runResult = await launchDetachedRun('chat', {
+          tabId,
+          mode: 'act',
+          text: promptLines.join('\n'),
+          foreground: true
+        }, sender);
+
+        return {
+          ok: true,
+          tabId,
+          windowId,
+          requestId: runResult?.requestId || null
+        };
+      }
       case 'app_approve_instant_application':
         return await applicationEngine.approveInstantApplication(msg.workflowId, msg.approvalToken, msg.reviewId);
       case 'app_get_profile_status':

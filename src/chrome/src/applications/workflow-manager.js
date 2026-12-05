@@ -410,12 +410,12 @@ export class WorkflowManager {
             const [res] = await globalThis.chrome.scripting.executeScript({
               target: { tabId },
               func: () => {
-                // Check if there is an "Apply" button or link that hasn't been clicked yet
-                const existingInputs = Array.from(document.querySelectorAll('input:not([type="hidden"]):not([type="submit"]):not([type="search"]), textarea, select'));
-                if (existingInputs.length === 0) {
+                // Click an Apply / Apply as Guest button if no form inputs are visible yet
+                const visibleInputs = Array.from(document.querySelectorAll('input:not([type="hidden"]):not([type="submit"]):not([type="search"]), textarea, select, [role="listbox"], [role="radiogroup"]'));
+                if (visibleInputs.length === 0) {
                   const applyBtn = Array.from(document.querySelectorAll('button, a, [role="button"], input[type="button"]')).find(b => {
                     const text = (b.innerText || b.textContent || b.value || b.getAttribute('aria-label') || '').toLowerCase().trim();
-                    return /^(apply|apply now|easy apply|apply for this job|start application|apply with resume)/i.test(text)
+                    return /^(apply|apply now|easy apply|apply as guest|apply for this job|start application|apply with resume)/i.test(text)
                       || (text.includes('apply') && !text.includes('applied') && text.length < 30);
                   });
                   if (applyBtn && typeof applyBtn.click === 'function') {
@@ -423,38 +423,77 @@ export class WorkflowManager {
                   }
                 }
 
-                const allElements = Array.from(document.querySelectorAll('input, textarea, select'));
-                return allElements.map((el, index) => {
-                  let label = '';
+                const resolveLabel = (el) => {
                   if (el.id) {
                     try {
                       const lbl = document.querySelector(`label[for="${CSS.escape ? CSS.escape(el.id) : el.id}"]`);
-                      if (lbl) label = lbl.innerText || lbl.textContent || '';
+                      if (lbl?.innerText?.trim()) return lbl.innerText.trim();
                     } catch {}
                   }
-                  if (!label) {
-                    const pLbl = el.closest('label');
-                    if (pLbl) label = pLbl.innerText || pLbl.textContent || '';
+                  const pLbl = el.closest('label');
+                  if (pLbl?.innerText?.trim()) return pLbl.innerText.trim();
+
+                  const labelledBy = el.getAttribute('aria-labelledby');
+                  if (labelledBy) {
+                    const parts = labelledBy.split(/\s+/).map(id => document.getElementById(id)?.innerText?.trim()).filter(Boolean);
+                    if (parts.length > 0) return parts.join(' ');
                   }
-                  if (!label) {
-                    const prev = el.previousElementSibling;
-                    if (prev && (prev.tagName === 'LABEL' || prev.tagName === 'SPAN' || prev.tagName === 'P')) {
-                      label = prev.innerText || prev.textContent || '';
-                    }
+
+                  // Google Forms & modern ARIA form containers
+                  const itemContainer = el.closest('[role="listitem"], .Qr7Oae, .form-group, .field, [data-qa="field"]');
+                  if (itemContainer) {
+                    const heading = itemContainer.querySelector('[role="heading"], .M7eMe, .HoXoMd, legend, label, .label');
+                    if (heading?.innerText?.trim()) return heading.innerText.trim();
                   }
-                  if (!label) label = el.getAttribute('aria-label') || el.placeholder || el.name || el.id || '';
-                  return {
-                    index,
+
+                  const prev = el.previousElementSibling;
+                  if (prev && (prev.tagName === 'LABEL' || prev.tagName === 'SPAN' || prev.tagName === 'P')) {
+                    if (prev.innerText?.trim()) return prev.innerText.trim();
+                  }
+                  return (el.getAttribute('aria-label') || el.placeholder || el.name || el.id || '').trim();
+                };
+
+                const rawNodes = Array.from(document.querySelectorAll('input, textarea, select, [role="listbox"], [role="radiogroup"], [contenteditable="true"]'));
+                const results = [];
+                let idx = 0;
+
+                for (const el of rawNodes) {
+                  if (el.closest('#atria-live-apply-indicator, #atria-inpage-review-hud')) continue;
+                  const type = (el.type || el.getAttribute('role') || el.tagName).toLowerCase();
+                  if (['hidden', 'submit', 'button', 'reset', 'search'].includes(type)) continue;
+                  if (el.tagName === 'INPUT' && (el.type === 'radio' || el.type === 'checkbox') && el.closest('[role="radiogroup"]')) continue;
+
+                  // Skip non-form listboxes like site nav menus unless inside a form/listitem
+                  if (el.getAttribute('role') === 'listbox' && !el.closest('form, [role="listitem"], .Qr7Oae')) continue;
+
+                  el.setAttribute('data-atria-field-idx', String(idx));
+                  const label = resolveLabel(el);
+                  let options = [];
+                  if (el.tagName === 'SELECT') {
+                    options = Array.from(el.options).map(o => o.text.trim()).filter(t => t && !/^(select|choose|--)/i.test(t));
+                  } else if (el.getAttribute('role') === 'radiogroup') {
+                    options = Array.from(el.querySelectorAll('[role="radio"]')).map(r => (r.getAttribute('aria-label') || r.getAttribute('data-value') || r.innerText || '').trim()).filter(Boolean);
+                  } else if (el.getAttribute('role') === 'listbox') {
+                    options = Array.from(el.querySelectorAll('[role="option"]')).map(o => (o.getAttribute('data-value') || o.innerText || '').trim()).filter(t => t && !/^choose$/i.test(t));
+                  }
+
+                  results.push({
+                    atriaFieldIdx: idx,
+                    index: idx,
                     id: el.id || '',
                     name: el.name || '',
-                    type: el.type || el.tagName.toLowerCase(),
-                    tag: el.tagName.toLowerCase(),
-                    label: label.trim(),
+                    type,
+                    tag: el.getAttribute('role') || (el.isContentEditable ? 'contenteditable' : el.tagName.toLowerCase()),
+                    role: el.getAttribute('role') || '',
+                    label,
                     placeholder: el.placeholder || '',
-                    required: el.required || el.hasAttribute('required') || el.getAttribute('aria-required') === 'true',
-                    currentValue: el.value || ''
-                  };
-                }).filter(i => i.type !== 'hidden' && i.type !== 'submit' && i.type !== 'button' && i.type !== 'reset');
+                    options,
+                    required: el.required || el.hasAttribute('required') || el.getAttribute('aria-required') === 'true' || /\*/.test(label),
+                    currentValue: el.value || el.innerText || ''
+                  });
+                  idx++;
+                }
+                return results;
               }
             });
             if (Array.isArray(res?.result) && res.result.length > 0) {
@@ -476,7 +515,7 @@ export class WorkflowManager {
           if (Array.isArray(domElements) && domElements.length > 0) formElements = domElements;
         } catch {}
       }
-      if (formElements.length === 0) {
+      if (formElements.length === 0 && (!globalThis.chrome?.scripting || !tabId)) {
         formElements = [
           { id: 'name', name: 'fullName', label: 'Full Name', type: 'text', required: true },
           { id: 'first_name', name: 'firstName', label: 'First Name', type: 'text', required: true },
@@ -508,7 +547,11 @@ export class WorkflowManager {
     // Stage 8: generating_answers
     await recordStage('generating_answers', 8, 'Generating missing answers', async () => {
       for (const field of mapped) {
-        if (!field.proposedValue && (field.type === 'textarea' || (field.label && field.label.length > 12) || field.tag === 'textarea')) {
+        const isLongForm = field.tag === 'textarea' || field.tag === 'contenteditable' || field.type === 'textarea' || field.mappedProperty === 'questions.customAnswer';
+        const isContactOrOption = ['email', 'tel', 'url', 'number', 'date', 'file', 'listbox', 'radiogroup', 'select'].includes(field.type)
+          || ['listbox', 'radiogroup', 'select'].includes(field.tag)
+          || /email|phone|mobile|contact|name|salary|gpa|cgpa|url|link|resume|cv/i.test(field.label || '');
+        if (!field.proposedValue && isLongForm && !isContactOrOption) {
           const generated = AnswerGenerator.generateAnswer(field.label || field.name, profile, jobContext);
           field.proposedValue = generated.answer;
           field.isAIGenerated = true;
@@ -540,7 +583,8 @@ export class WorkflowManager {
           await globalThis.chrome.scripting.executeScript({
             target: { tabId },
             args: [mapped, workflow.attachedResume, profile.personal?.fullName || 'Candidate'],
-            func: (fieldsToFill, resumeAttachment, candidateName) => {
+            func: async (fieldsToFill, resumeAttachment, candidateName) => {
+              const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
               let banner = document.getElementById('atria-live-apply-indicator');
               if (!banner) {
                 banner = document.createElement('div');
@@ -550,11 +594,27 @@ export class WorkflowManager {
                 document.body.appendChild(banner);
               }
 
+              const highlightEl = (el) => {
+                if (!el) return;
+                el.style.transition = 'all 0.3s ease';
+                el.style.outline = '3px solid #10b981';
+                el.style.backgroundColor = 'rgba(16, 185, 129, 0.12)';
+                el.style.boxShadow = '0 0 10px rgba(16, 185, 129, 0.4)';
+              };
+
               const setNativeValue = (element, val) => {
                 if (!element) return;
                 try {
                   element.focus();
                   element.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                  if (element.isContentEditable || element.getAttribute('contenteditable') === 'true') {
+                    element.textContent = String(val);
+                    element.dispatchEvent(new Event('input', { bubbles: true }));
+                    element.dispatchEvent(new Event('change', { bubbles: true }));
+                    element.dispatchEvent(new Event('blur', { bubbles: true }));
+                    highlightEl(element);
+                    return;
+                  }
                   const isTextArea = element.tagName === 'TEXTAREA';
                   const prototype = isTextArea ? window.HTMLTextAreaElement.prototype : window.HTMLInputElement.prototype;
                   const descriptor = Object.getOwnPropertyDescriptor(prototype, 'value');
@@ -566,10 +626,7 @@ export class WorkflowManager {
                   element.dispatchEvent(new Event('input', { bubbles: true }));
                   element.dispatchEvent(new Event('change', { bubbles: true }));
                   element.dispatchEvent(new Event('blur', { bubbles: true }));
-                  element.style.transition = 'all 0.3s ease';
-                  element.style.outline = '3px solid #10b981';
-                  element.style.backgroundColor = 'rgba(16, 185, 129, 0.12)';
-                  element.style.boxShadow = '0 0 10px rgba(16, 185, 129, 0.4)';
+                  highlightEl(element);
                 } catch (e) {
                   element.value = val;
                 }
@@ -596,9 +653,57 @@ export class WorkflowManager {
                   }
                 }
                 sel.dispatchEvent(new Event('change', { bubbles: true }));
-                sel.style.transition = 'all 0.3s ease';
-                sel.style.outline = '3px solid #10b981';
-                sel.style.backgroundColor = 'rgba(16, 185, 129, 0.12)';
+                highlightEl(sel);
+              };
+
+              const setAriaListbox = async (listbox, val) => {
+                if (!listbox) return;
+                listbox.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                listbox.click();
+                await sleep(180);
+                const valLower = String(val || '').toLowerCase().trim();
+                const optionEls = Array.from(document.querySelectorAll('[role="option"]')).filter((opt) => {
+                  const txt = (opt.textContent || '').trim().toLowerCase();
+                  return txt && txt !== 'choose' && txt !== 'select' && opt.offsetParent !== null;
+                });
+                let targetOpt = null;
+                if (valLower) {
+                  targetOpt = optionEls.find((o) => (o.textContent || '').trim().toLowerCase() === valLower)
+                    || optionEls.find((o) => {
+                      const t = (o.textContent || '').trim().toLowerCase();
+                      return t.includes(valLower) || valLower.includes(t);
+                    });
+                }
+                if (!targetOpt && optionEls.length > 0) {
+                  targetOpt = optionEls[0];
+                }
+                if (targetOpt) {
+                  targetOpt.click();
+                  await sleep(80);
+                }
+                highlightEl(listbox);
+              };
+
+              const setAriaRadioGroup = async (group, val) => {
+                if (!group) return;
+                group.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                const valLower = String(val || '').toLowerCase().trim();
+                const radios = Array.from(group.querySelectorAll('[role="radio"], input[type="radio"]'));
+                let target = null;
+                if (valLower) {
+                  target = radios.find((r) => {
+                    const txt = (r.getAttribute('aria-label') || r.getAttribute('data-value') || r.textContent || '').trim().toLowerCase();
+                    return txt === valLower || txt.includes(valLower) || valLower.includes(txt);
+                  });
+                }
+                if (!target && radios.length > 0) {
+                  target = radios[0];
+                }
+                if (target) {
+                  target.click();
+                  await sleep(60);
+                }
+                highlightEl(group);
               };
 
               const setChecked = (cb, val) => {
@@ -612,12 +717,14 @@ export class WorkflowManager {
                 }
               };
 
-              const allInputs = Array.from(document.querySelectorAll('input, textarea, select'));
+              const allInputs = Array.from(document.querySelectorAll('input, textarea, select, [role="listbox"], [role="radiogroup"], [contenteditable="true"]'));
 
               for (const f of fieldsToFill) {
-                if (!f.proposedValue && f.mappedProperty !== 'documents.resume') continue;
+                if (!f.proposedValue && f.mappedProperty !== 'documents.resume' && f.role !== 'listbox' && f.role !== 'radiogroup') continue;
                 let el = null;
-                if (f.id) el = document.getElementById(f.id);
+                if (f.atriaFieldIdx != null) el = document.querySelector(`[data-atria-field-idx="${f.atriaFieldIdx}"]`);
+                if (!el && f.domId) el = document.getElementById(f.domId);
+                if (!el && f.id) el = document.getElementById(f.id);
                 if (!el && f.name) el = document.querySelector(`[name="${f.name}"]`);
                 if (!el && f.elementId) el = document.getElementById(f.elementId);
                 if (!el && f.index != null && allInputs[f.index]) el = allInputs[f.index];
@@ -650,7 +757,12 @@ export class WorkflowManager {
 
                 if (!el) continue;
 
-                if (el.tagName === 'SELECT') {
+                const role = el.getAttribute('role') || f.role || '';
+                if (role === 'listbox') {
+                  await setAriaListbox(el, f.proposedValue);
+                } else if (role === 'radiogroup') {
+                  await setAriaRadioGroup(el, f.proposedValue);
+                } else if (el.tagName === 'SELECT') {
                   setSelect(el, f.proposedValue);
                 } else if (el.type === 'checkbox' || el.type === 'radio') {
                   setChecked(el, f.proposedValue);
@@ -679,15 +791,14 @@ export class WorkflowManager {
                     el.files = dt.files;
                     el.dispatchEvent(new Event('change', { bubbles: true }));
                     el.dispatchEvent(new Event('input', { bubbles: true }));
-                    el.style.outline = '3px solid #10b981';
-                    el.style.backgroundColor = 'rgba(16, 185, 129, 0.15)';
-                    el.style.boxShadow = '0 0 10px rgba(16, 185, 129, 0.4)';
+                    highlightEl(el);
                   } catch (e) {
                     console.warn('[ATRIA] File upload error:', e);
                   }
                 } else {
                   setNativeValue(el, f.proposedValue);
                 }
+                await sleep(90);
               }
 
               if (banner) {

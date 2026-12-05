@@ -801,14 +801,25 @@ function setupInstantApply() {
       return;
     }
 
+    // Open Side Panel immediately inside the user gesture for live split-screen narration
+    if (globalThis.chrome?.sidePanel?.open && globalThis.chrome?.windows?.getCurrent) {
+      try {
+        chrome.windows.getCurrent((win) => {
+          if (win?.id) {
+            chrome.sidePanel.open({ windowId: win.id }).catch(() => {});
+          }
+        });
+      } catch {}
+    }
+
     btnApply.disabled = true;
-    btnApply.innerHTML = 'Running...';
+    btnApply.innerHTML = 'Applying...';
     drawer.style.display = 'block';
 
     Object.keys(liveLatencies).forEach(k => delete liveLatencies[k]);
     renderProgressStages('reading_url', {});
-    progressName.textContent = 'Starting 12-Stage Application Pipeline...';
-    progressFill.style.width = '10%';
+    progressName.textContent = 'Opening job tab & launching ATRIA Live Agent...';
+    progressFill.style.width = '20%';
     const t0 = performance.now();
 
     const timer = setInterval(() => {
@@ -817,19 +828,19 @@ function setupInstantApply() {
 
     try {
       const activeTabId = inputUrl.dataset.tabId ? Number(inputUrl.dataset.tabId) : null;
-      const res = await sendBackground('app_start_instant_application', { url, tabId: activeTabId });
+      const res = await sendBackground('app_apply_live_agent', { url, tabId: activeTabId });
       clearInterval(timer);
       const totalMs = Math.round(performance.now() - t0);
       latencyBadge.textContent = `${totalMs}ms`;
       progressFill.style.width = '100%';
 
       if (res?.ok) {
-        renderProgressStages(null, res.stageLatencies || liveLatencies);
-        progressName.textContent = `✓ Completed in ${res.totalLatencyMs || totalMs}ms — Awaiting Human Approval`;
-        
-        openApprovalModalForReviewCard(res.reviewCard, res.workflowId);
+        if (res.windowId && globalThis.chrome?.sidePanel?.open) {
+          chrome.sidePanel.open({ windowId: res.windowId }).catch(() => {});
+        }
+        progressName.textContent = '⚡ ATRIA Live Agent active in Side Panel — applying in real time!';
       } else {
-        progressName.textContent = `⚠ ${res?.error || 'Failed to complete pipeline'}`;
+        progressName.textContent = `⚠ ${res?.error || 'Failed to launch live application agent'}`;
       }
     } catch (err) {
       clearInterval(timer);
