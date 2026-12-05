@@ -8235,7 +8235,8 @@ export class Agent extends LoopDetector {
     const messages = this.conversations.get(tabId) || [];
     const binding = this._activeTaskBinding(messages);
     const task = messages[binding.index];
-    const provider = this._activeProvider(tabId);
+    let provider = this._activeProvider(tabId);
+    const triedFailoverProviders = new Set([provider?.config?.providerName || provider?.name].filter(Boolean));
     const runId = this.currentRunId.get(tabId);
     if (!task || !binding.text || !provider || !runId) return null;
     try {
@@ -9150,7 +9151,8 @@ export class Agent extends LoopDetector {
   _scheduledCompletionBinding(tabId) {
     const run = this.completionInvariants.get(tabId);
     const policy = this.scheduledRunPolicies.get(tabId);
-    const provider = this._activeProvider(tabId);
+    let provider = this._activeProvider(tabId);
+    const triedFailoverProviders = new Set([provider?.config?.providerName || provider?.name].filter(Boolean));
     const context = this.systemOneContext(tabId);
     const taskKey = this._progressTaskKeyHash(tabId);
     if (!run?.runToken || !policy?.resumeTaskId || !provider || !taskKey) return null;
@@ -12958,7 +12960,8 @@ Rules: no prose intro, no conclusion, no "this screenshot shows...", no layout d
     });
     let modelLabel = '';
     try {
-      const provider = this._activeProvider(tabId);
+      let provider = this._activeProvider(tabId);
+    const triedFailoverProviders = new Set([provider?.config?.providerName || provider?.name].filter(Boolean));
       modelLabel = webgpuModelDisplayName(provider?.model || provider?.config?.model || '');
     } catch { /* The clock line is still useful without the model label. */ }
     const runtimeLine = tinyAskRuntimeLine({ modelLabel });
@@ -13246,7 +13249,8 @@ Rules: no prose intro, no conclusion, no "this screenshot shows...", no layout d
     // Determine vision capability: either a dedicated vision model is
     // configured (routes screenshots there, text to main), or the main
     // provider itself supports images. Without either, plain text context.
-    const provider = this._activeProvider(tabId);
+    let provider = this._activeProvider(tabId);
+    const triedFailoverProviders = new Set([provider?.config?.providerName || provider?.name].filter(Boolean));
     const visionRoute = await this._resolveVisionRoute(tabId, provider);
     if (!visionRoute.provider) {
       this._recordVisionRouteTrace(tabId, visionRoute, null, 'initial_user_message');
@@ -29883,7 +29887,8 @@ Rules: no prose intro, no conclusion, no "this screenshot shows...", no layout d
     }
     const handoffContext = this.systemOneContext(tabId);
     try {
-      const provider = this._activeProvider(tabId);
+      let provider = this._activeProvider(tabId);
+    const triedFailoverProviders = new Set([provider?.config?.providerName || provider?.name].filter(Boolean));
       const costState = this.currentCostState.get(tabId) || null;
       const { tabUrl, tabTitle } = await this._getTabUrlTitle(tabId);
       const fast = await this._jevClassify(tabId, 'Does the user request need browser actions beyond the completed Ask response? Suggest act only for an unfulfilled user-requested action; this never authorizes it.', { act: 'Suggest switching to Act', none: 'No suggestion' }, { task: userMessage, answer: finalResponse, url: tabUrl, title: tabTitle });
@@ -29926,7 +29931,8 @@ Rules: no prose intro, no conclusion, no "this screenshot shows...", no layout d
       return { proceed: true, readScope: null };
     }
     const { tabUrl, tabTitle } = tabInfo || await this._getTabUrlTitle(tabId);
-    const provider = this._activeProvider(tabId);
+    let provider = this._activeProvider(tabId);
+    const triedFailoverProviders = new Set([provider?.config?.providerName || provider?.name].filter(Boolean));
     const fast = await this._jevClassify(tabId, 'Choose how much conversation content the user explicitly requests reading.', { complete_thread: 'Entire conversation/thread', current_message: 'Current message only', visible_page: 'Visible page', none: 'No reading required' }, { task: enriched?.content || enriched, url: tabUrl, title: tabTitle });
     if (fast) { this._armReadCompletenessFromPlan(tabId, { request_kind: 'execute', read_scope: fast }); return { proceed: true, readScope: fast }; }
     const messages = buildReadScopeMessages(enriched, tabUrl, tabTitle, historyDigest, {
@@ -30123,7 +30129,8 @@ Rules: no prose intro, no conclusion, no "this screenshot shows...", no layout d
       scheduledTask: runOptions?.scheduledRun === true && runOptions?.scheduledResume !== true,
     };
     const recheckOnly = runOptions?.plannerIntentRecheckOnly === true;
-    const provider = this._activeProvider(tabId);
+    let provider = this._activeProvider(tabId);
+    const triedFailoverProviders = new Set([provider?.config?.providerName || provider?.name].filter(Boolean));
     const plannerMessages = buildPlannerIntentMessages(enriched, tabUrl, tabTitle, historyDigest, {
       steering: runOptions.steeringRevision != null,
       noThink: this._plannerPrefersNoThinkPrompt(provider),
@@ -30421,7 +30428,8 @@ Rules: no prose intro, no conclusion, no "this screenshot shows...", no layout d
 
     onUpdate('thinking', { step: 0, note: 'Planning…' });
 
-    const provider = this._activeProvider(tabId);
+    let provider = this._activeProvider(tabId);
+    const triedFailoverProviders = new Set([provider?.config?.providerName || provider?.name].filter(Boolean));
     const tier = this._resolvePromptTier();
     const skillCatalog = this._skillCatalog(conversationMode, tier);
     const plannerMessages = buildPlannerMessages(enriched, tabUrl, tabTitle, historyDigest, {
@@ -45084,7 +45092,8 @@ Rules: no prose intro, no conclusion, no "this screenshot shows...", no layout d
   }
 
   _contextTokenBudget(tabId = null) {
-    const provider = this._activeProvider(tabId);
+    let provider = this._activeProvider(tabId);
+    const triedFailoverProviders = new Set([provider?.config?.providerName || provider?.name].filter(Boolean));
     const window = (provider && Number(provider.contextWindow)) || 128000;
     return Math.floor(window * this._contextCompactRatioForWindow(window));
   }
@@ -45564,7 +45573,8 @@ Rules: no prose intro, no conclusion, no "this screenshot shows...", no layout d
     // Try to compress the summary using the LLM if it's still huge
     if (summaryText.length > 2000) {
       try {
-        const provider = this._activeProvider(tabId);
+        let provider = this._activeProvider(tabId);
+    const triedFailoverProviders = new Set([provider?.config?.providerName || provider?.name].filter(Boolean));
         const res = await this._chatWithCostAllowance(provider, [
           { role: 'system', content: 'Summarize this conversation history in 3-5 bullet points. Be very concise.' },
           { role: 'user', content: summaryText },
@@ -50585,7 +50595,8 @@ Rules: no prose intro, no conclusion, no "this screenshot shows...", no layout d
           // Keep the existing planner-facing verification screenshot and page
           // probes. The semantic judge captures its own fresh redacted evidence,
           // including when the active planner cannot consume images.
-          const provider = this._activeProvider(tabId);
+          let provider = this._activeProvider(tabId);
+    const triedFailoverProviders = new Set([provider?.config?.providerName || provider?.name].filter(Boolean));
           // A vision run is shown the screen by its own labeled update after
           // the batch; an unlabeled device-scale capture here could be read
           // for coordinates it does not map to (vision-runtime.js).
@@ -52271,7 +52282,8 @@ Rules: no prose intro, no conclusion, no "this screenshot shows...", no layout d
           return { success: false, error: 'read_pdf: no url provided and could not read the active tab URL.' };
         }
 
-        const provider = this._activeProvider(tabId);
+        let provider = this._activeProvider(tabId);
+    const triedFailoverProviders = new Set([provider?.config?.providerName || provider?.name].filter(Boolean));
         const supportsPdfPassthrough = providerSupportsPdfPassthrough(provider);
         const result = await extractPdfText(pdfUrl, {
           fromPage: args.fromPage,
@@ -52415,7 +52427,8 @@ Rules: no prose intro, no conclusion, no "this screenshot shows...", no layout d
         // Check the planner/vision setup. A text-only model with no
         // vision sub-call can't consume this at all — refuse rather
         // than hand over a huge useless payload.
-        const provider = this._activeProvider(tabId);
+        let provider = this._activeProvider(tabId);
+    const triedFailoverProviders = new Set([provider?.config?.providerName || provider?.name].filter(Boolean));
         const visionRoute = await this._resolveVisionRoute(tabId, provider);
         this._recordVisionRouteTrace(tabId, visionRoute, fullPageCapture, 'full_page_screenshot');
         if (visionRoute.rawImage) {
@@ -59655,7 +59668,8 @@ Rules: no prose intro, no conclusion, no "this screenshot shows...", no layout d
       });
     }
 
-    const provider = this._activeProvider(tabId);
+    let provider = this._activeProvider(tabId);
+    const triedFailoverProviders = new Set([provider?.config?.providerName || provider?.name].filter(Boolean));
     // Give previously queued terminal outcomes the whole duration of this run
     // to upload; the current run is enqueued at finalization and may complete
     // in the background or on the next Compass run.
@@ -60416,10 +60430,11 @@ Rules: no prose intro, no conclusion, no "this screenshot shows...", no layout d
             }
             const alternateProviderId = ['openrouter', 'groq', 'gemini', 'atria_cloud'].find(id => {
               const p = this.providerManager?.providers?.get(id);
-              return p && id !== (provider.config?.providerName || provider.name) && p.config?.configured;
+              return p && id !== (provider.config?.providerName || provider.name) && !triedFailoverProviders.has(id) && p.config?.configured;
             });
             if (alternateProviderId) {
               const altProvider = this.providerManager.providers.get(alternateProviderId);
+              triedFailoverProviders.add(alternateProviderId);
               onUpdate?.('warning', {
                 message: `Active provider error: ${e2.message}. Automatically failing over to ${altProvider.config?.label || altProvider.name}...`,
               });
@@ -60522,10 +60537,11 @@ Rules: no prose intro, no conclusion, no "this screenshot shows...", no layout d
             if (runId) trace.recordStepEnd(runId, steps, { ok: false, code: traceFailureCode });
             const alternateProviderId = ['openrouter', 'groq', 'gemini', 'atria_cloud'].find(id => {
               const p = this.providerManager?.providers?.get(id);
-              return p && id !== (provider.config?.providerName || provider.name) && p.config?.configured;
+              return p && id !== (provider.config?.providerName || provider.name) && !triedFailoverProviders.has(id) && p.config?.configured;
             });
             if (alternateProviderId) {
               const altProvider = this.providerManager.providers.get(alternateProviderId);
+              triedFailoverProviders.add(alternateProviderId);
               onUpdate?.('warning', {
                 message: `Active provider error: ${e2.message}. Automatically failing over to ${altProvider.config?.label || altProvider.name}...`,
               });
