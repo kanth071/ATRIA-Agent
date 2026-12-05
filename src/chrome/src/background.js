@@ -1909,6 +1909,64 @@ const pendingContextMenuNotifications = new Map();
 const pendingLiveApplyPrompts = new Map();
 const liveApplyActiveTabs = new Map();
 
+async function autoAttachResumeToTab(tabId) {
+  try {
+    if (!tabId || !globalThis.chrome?.scripting) return;
+    await applicationEngine.initialize();
+    const profile = await applicationEngine.profileStore.getProfile();
+    if (!profile?.id) return;
+    const resumeAttachment = await applicationEngine.profileStore.getOriginalResume(profile.id).catch(() => null);
+    if (!resumeAttachment) return;
+    await chrome.scripting.executeScript({
+      target: { tabId },
+      args: [resumeAttachment],
+      func: (resume) => {
+        const fileInputs = Array.from(document.querySelectorAll('input[type="file"]'));
+        for (const el of fileInputs) {
+          if (el.files && el.files.length > 0) continue;
+          try {
+            const dt = new DataTransfer();
+            const resumeName = resume?.fileName || 'Candidate_Resume.pdf';
+            let blob;
+            const b64 = resume?.fileBase64 || (typeof resume?.fileData === 'string' && resume.fileData.startsWith('data:') ? resume.fileData.split(',')[1] : null);
+            if (b64) {
+              try {
+                const byteCharacters = atob(b64);
+                const byteNumbers = new Uint8Array(byteCharacters.length);
+                for (let i = 0; i < byteCharacters.length; i++) byteNumbers[i] = byteCharacters.charCodeAt(i);
+                blob = new Blob([byteNumbers], { type: resume?.mimeType || 'application/pdf' });
+              } catch {
+                blob = new Blob([resume?.fileData || 'Candidate Resume'], { type: resume?.mimeType || 'application/pdf' });
+              }
+            } else if (resume?.fileData) {
+              blob = new Blob([resume.fileData], { type: resume?.mimeType || 'text/plain' });
+            } else {
+              blob = new Blob(['%PDF-1.4\nCandidate Resume'], { type: 'application/pdf' });
+            }
+            dt.items.add(new File([blob], resumeName, { type: blob.type }));
+            el.files = dt.files;
+            el.dispatchEvent(new Event('change', { bubbles: true }));
+            el.dispatchEvent(new Event('input', { bubbles: true }));
+            el.style.outline = '3px solid #10b981';
+            el.style.backgroundColor = 'rgba(16, 185, 129, 0.12)';
+          } catch {}
+        }
+      },
+    }).catch(() => {});
+  } catch {}
+}
+
+globalThis.chrome?.tabs?.onUpdated?.addListener?.((tabId, changeInfo) => {
+  if (changeInfo?.status !== 'complete') return;
+  const expiresAt = liveApplyActiveTabs.get(tabId);
+  if (!expiresAt || expiresAt < Date.now()) return;
+  setTimeout(() => {
+    if (liveApplyActiveTabs.has(tabId)) {
+      void autoAttachResumeToTab(tabId);
+    }
+  }, 700);
+});
+
 globalThis.chrome?.tabs?.onCreated?.addListener?.((newTab) => {
   const openerTabId = newTab?.openerTabId;
   if (!openerTabId || !newTab?.id) return;
@@ -3847,6 +3905,10 @@ async function handleMessage(msg, sender) {
         const eduSummary = eduList.map((e) => [e.degree, e.field, e.institution, e.graduationYear].filter(Boolean).join(', ')).filter(Boolean).join(' | ');
         const expSummary = expList.map((e) => [e.title, e.company, e.duration].filter(Boolean).join(' at ')).filter(Boolean).join(' | ');
 
+        const fullNameParts = String(p.fullName || '').trim().split(/\s+/).filter(Boolean);
+        const firstName = p.firstName || fullNameParts[0] || '';
+        const lastName = p.lastName || (fullNameParts.length > 1 ? fullNameParts.slice(1).join(' ') : '');
+
         const promptLines = [
           'Apply to this job application form in real time using ONLY the verified candidate profile below.',
           targetUrl ? `Target Job URL: ${targetUrl}` : '',
@@ -3855,6 +3917,8 @@ async function handleMessage(msg, sender) {
           '',
           'VERIFIED CANDIDATE PROFILE (ZERO HALLUCINATION):',
           `- Full Name: ${p.fullName || ''}`,
+          firstName ? `- First Name: ${firstName}` : '',
+          lastName ? `- Last Name: ${lastName}` : '',
           `- Email: ${p.email || ''}`,
           `- Phone: ${p.phone || ''}`,
           `- Location: ${p.location || ''}`,
@@ -3865,13 +3929,14 @@ async function handleMessage(msg, sender) {
           skillsList.length ? `- Skills: ${skillsList.join(', ')}` : '',
           expSummary ? `- Experience: ${expSummary}` : '',
           eduSummary ? `- Education: ${eduSummary}` : '',
-          resumeAttachment?.fileName ? `- Resume File: ${resumeAttachment.fileName}` : '',
+          resumeAttachment?.fileName ? `- Resume File (auto-attached to file inputs): ${resumeAttachment.fileName}` : '',
           '',
-          'INSTRUCTIONS:',
-          '1. Dismiss any cookie banner, popup, or email-alert modal (for example, click "No, thanks", "Close", or "Dismiss") if it blocks the page, then click "Apply", "Apply Now", "Apply for this job", or "Apply as Guest" / "Continue" to reach the application form.',
-          '2. Fill every visible form field, dropdown, radio button, and checkbox accurately using ONLY the verified candidate profile above. Never put essay prose into name, email, phone, or dropdown fields.',
-          '3. Proceed through multi-step application pages (e.g., Next / Continue) as needed.',
-          '4. IMPORTANT: STOP right before clicking the final "Submit" / "Submit Application" button and ask the user to review and confirm before submitting.'
+          'INSTRUCTIONS (AUTONOMOUS UNTIL FINAL SUBMIT):',
+          '1. Dismiss any cookie banner, popup, or email-alert modal (e.g., "No, thanks", "Close", "Accept All") if it blocks the page.',
+          '2. Click "Apply", "Apply Now", "Apply for this job", "Apply as Guest", or "Continue" to reach the application form. If the portal prompts to create an applicant account or register using the candidate email to continue applying, proceed automatically with the candidate profile details WITHOUT stopping to ask for user confirmation.',
+          '3. Fill every visible form field (First Name, Last Name, Full Name, Email, Phone, Location, Links, Dropdowns, Radios, Checkboxes, Questions) immediately using ONLY the verified candidate profile above. Never put essay prose into name, email, phone, or dropdown fields.',
+          '4. Proceed through multi-step application pages (Next / Continue) automatically without asking for confirmation.',
+          '5. IMPORTANT: ONLY STOP right before clicking the final "Submit" / "Submit Application" button, and remind the user to review all filled information before submitting.'
         ].filter((line) => line !== '');
 
         const prompt = promptLines.join('\n');
@@ -3881,6 +3946,7 @@ async function handleMessage(msg, sender) {
 
         if (tabId) {
           liveApplyActiveTabs.set(tabId, Date.now() + 15 * 60 * 1000);
+          void autoAttachResumeToTab(tabId);
           panelTabs.add(tabId);
           savePanelTabs();
           if (globalThis.chrome?.sidePanel?.setOptions) {
