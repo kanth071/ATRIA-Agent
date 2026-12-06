@@ -28,18 +28,22 @@
       </div>
       <div class="brand-text">
         <span class="brand-name">ATRIA</span>
-        <span class="brand-subtitle">APPLICATION ENGINE</span>
+        <span class="brand-subtitle">AUTONOMOUS CAREER INTELLIGENCE</span>
       </div>
     </div>
 
     <!-- Navigation Tabs -->
-    <nav class="app-nav">
-      <button class="nav-tab active" data-tab="dashboard">Dashboard</button>
-      <button class="nav-tab" data-tab="pipeline">Agent Pipeline</button>
-      <button class="nav-tab" data-tab="tracker">Kanban Tracker</button>
-      <button class="nav-tab" data-tab="resumes">My Resumes</button>
-      <button class="nav-tab" data-tab="opportunities">Opportunities</button>
-      <button class="nav-tab" data-tab="interview">Interview Prep</button>
+    <nav class="app-nav" role="tablist" aria-label="ATRIA Workspace Navigation">
+      <button class="nav-tab active" data-tab="dashboard" role="tab">Dashboard</button>
+      <button class="nav-tab" data-tab="pipeline" role="tab">Agent Pipeline</button>
+      <button class="nav-tab" data-tab="tracker" role="tab">Applications</button>
+      <button class="nav-tab" data-tab="resumes" role="tab">Candidate Profile</button>
+      <button class="nav-tab" data-tab="opportunities" role="tab">Discover Jobs</button>
+      <button class="nav-tab" data-tab="interview" role="tab">Interview Studio</button>
+      <button class="nav-tab" data-tab="monitor" role="tab">Live Monitor</button>
+      <button class="nav-tab" data-tab="review" role="tab">Review Center</button>
+      <button class="nav-tab" data-tab="notifications" role="tab">Notifications <span id="notifBadge" class="badge badge-cyan" style="display:none; margin-left:4px; font-size:10px;">0</span></button>
+      <button class="nav-tab" data-tab="account" role="tab">Settings</button>
     </nav>
 
     <div class="header-actions">
@@ -540,6 +544,89 @@
             <button id="btnCopyEmail" class="btn-primary">Copy to Clipboard</button>
             <span class="timing-hint" id="emailTimingHint">Send within 24 hours of the interview.</span>
           </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 7: LIVE BROWSER MONITOR -->
+    <section id="tab-monitor" class="tab-content">
+      <div class="section-top-bar">
+        <div>
+          <h2>Live Browser Monitor</h2>
+          <p style="color:#94a3b8; font-size:13px; margin-top:4px;">Real-time execution telemetry, supported portal adapters, and gate detection status.</p>
+        </div>
+        <button type="button" id="btnRefreshMonitor" class="btn-secondary">Refresh Status</button>
+      </div>
+      <div class="glass-card" style="padding:20px; margin-bottom:20px;">
+        <h3 style="margin-top:0;">Supported Recruitment Portal Adapters</h3>
+        <div id="portalAdaptersList" style="display:grid; grid-template-columns:repeat(auto-fill, minmax(240px, 1fr)); gap:12px; margin-top:12px;"></div>
+      </div>
+      <div class="glass-card" style="padding:20px;">
+        <h3 style="margin-top:0;">Recent Execution Events</h3>
+        <div id="monitorExecutionLog" style="font-family:monospace; font-size:12px; color:#cbd5e1; max-height:280px; overflow-y:auto;">
+          No active browser execution in this session.
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 8: APPLICATION REVIEW CENTER -->
+    <section id="tab-review" class="tab-content">
+      <div class="section-top-bar">
+        <div>
+          <h2>Application Review Center</h2>
+          <p style="color:#94a3b8; font-size:13px; margin-top:4px;">Inspect, edit, and explicitly approve populated application payloads before submission.</p>
+        </div>
+      </div>
+      <div class="glass-card" id="reviewCenterContainer" style="padding:24px;">
+        <div style="color:#94a3b8; font-size:14px;">No application currently awaiting review. Paste a job URL in Dashboard and click Instant Apply to prepare a submission.</div>
+      </div>
+    </section>
+
+    <!-- TAB 9: NOTIFICATIONS -->
+    <section id="tab-notifications" class="tab-content">
+      <div class="section-top-bar">
+        <div>
+          <h2>Notifications &amp; Career Reminders</h2>
+          <p style="color:#94a3b8; font-size:13px; margin-top:4px;">Execution alerts, submission confirmations, and follow-up reminders.</p>
+        </div>
+        <div style="display:flex; gap:10px;">
+          <button type="button" id="btnMarkAllNotifRead" class="btn-secondary">Mark All Read</button>
+          <button type="button" id="btnClearNotifs" class="btn-ghost">Clear All</button>
+        </div>
+      </div>
+      <div class="glass-card" id="notificationsList" style="padding:20px; display:grid; gap:10px;">
+        <div style="color:#94a3b8; font-size:13px;">No notifications yet.</div>
+      </div>
+    </section>
+
+    <!-- TAB 10: ACCOUNT, SECURITY & PRIVACY SETTINGS -->
+    <section id="tab-account" class="tab-content">
+      <div class="section-top-bar">
+        <div>
+          <h2>Account, Security &amp; Privacy</h2>
+          <p style="color:#94a3b8; font-size:13px; margin-top:4px;">Manage LLM providers, client-side encryption/storage controls, data export, and deletion.</p>
+        </div>
+        <a href="settings.html" class="btn-primary" style="text-decoration:none;">Open LLM Provider Settings &nearr;</a>
+      </div>
+      <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(300px, 1fr)); gap:20px;">
+        <div class="glass-card" style="padding:20px;">
+          <h3 style="margin-top:0;">Security &amp; Zero-Hallucination Controls</h3>
+          <ul style="color:#cbd5e1; font-size:13px; line-height:1.8; padding-left:18px;">
+            <li>Mandatory Human Approval Gate enforced before final portal submission.</li>
+            <li>Approval hash invalidation: editing any field revokes prior approval tokens.</li>
+            <li>SSRF &amp; protocol guard blocks private/metadata IPs and non-HTTP URLs.</li>
+            <li>Sensitive fields (SSN, EEO, criminal history) are never auto-populated.</li>
+            <li>CAPTCHA, MFA, and portal login gates always pause for human completion.</li>
+          </ul>
+        </div>
+        <div class="glass-card" style="padding:20px;">
+          <h3 style="margin-top:0;">Data Export &amp; Privacy Deletion</h3>
+          <p style="color:#94a3b8; font-size:13px; margin-bottom:16px;">Your candidate profile, original resume, and application history are stored locally in your browser profile.</p>
+          <div style="display:flex; gap:12px; flex-wrap:wrap;">
+            <button type="button" id="btnExportUserData" class="btn-secondary">Export All Data (JSON)</button>
+            <button type="button" id="btnDeleteUserData" class="btn-ghost" style="color:#f87171; border-color:rgba(248,113,113,0.4);">Delete All Stored Data</button>
+          </div>
+          <div id="accountActionStatus" style="margin-top:12px; font-size:12px; color:#10b981;"></div>
         </div>
       </div>
     </section>

@@ -112,12 +112,16 @@ async function loadDashboard() {
     const summary = await sendBackground('app_get_dashboard');
     if (summary) {
       appData.summary = summary;
-      document.getElementById('valTotalApps').textContent = summary.trackerMetrics?.total || 3;
-      document.getElementById('statActiveCount').textContent = summary.trackerMetrics?.total || 3;
-      document.getElementById('valInterviewApps').textContent = summary.trackerMetrics?.interview || 1;
-      document.getElementById('statInterviewCount').textContent = summary.trackerMetrics?.interview || 1;
-      document.getElementById('valAvgMatch').textContent = `${summary.trackerMetrics?.avgMatchScore || 88}%`;
-      document.getElementById('valProfileReady').textContent = `${summary.profileComplete || 92}%`;
+      const total = summary.trackerMetrics?.total ?? 0;
+      const interview = summary.trackerMetrics?.interview ?? 0;
+      const avgMatch = summary.trackerMetrics?.avgMatchScore ?? 0;
+      const profileReady = summary.profileComplete ?? 0;
+      document.getElementById('valTotalApps').textContent = total;
+      document.getElementById('statActiveCount').textContent = total;
+      document.getElementById('valInterviewApps').textContent = interview;
+      document.getElementById('statInterviewCount').textContent = interview;
+      document.getElementById('valAvgMatch').textContent = `${avgMatch}%`;
+      document.getElementById('valProfileReady').textContent = `${profileReady}%`;
 
       renderRecentAppsTable(summary.recentApplications || []);
     }
@@ -1010,3 +1014,105 @@ function escapeHtml(text) {
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&#039;');
 }
+
+async function loadMonitorTab() {
+  const listEl = document.getElementById('portalAdaptersList');
+  if (!listEl) return;
+  try {
+    const adapters = await sendBackground('app_get_portal_adapters');
+    if (Array.isArray(adapters)) {
+      listEl.innerHTML = adapters.map((a) => `
+        <div style="padding:12px; border-radius:10px; background:rgba(15,23,42,0.65); border:1px solid rgba(56,189,248,0.2);">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
+            <strong style="color:#f8fafc; font-size:13px;">${escapeHtml(a.name)}</strong>
+            <span class="badge badge-green" style="font-size:10px;">Active</span>
+          </div>
+          <div style="color:#94a3b8; font-size:11px;">${escapeHtml(a.notes)}</div>
+        </div>
+      `).join('');
+    }
+  } catch (err) {
+    console.warn('[ATRIA] Failed to load portal adapters:', err);
+  }
+}
+
+async function loadNotificationsTab() {
+  const listEl = document.getElementById('notificationsList');
+  const badgeEl = document.getElementById('notifBadge');
+  try {
+    const items = await sendBackground('app_get_notifications');
+    const list = Array.isArray(items) ? items : [];
+    const unread = list.filter((n) => !n.read).length;
+    if (badgeEl) {
+      badgeEl.textContent = unread;
+      badgeEl.style.display = unread > 0 ? 'inline-block' : 'none';
+    }
+    if (!listEl) return;
+    if (list.length === 0) {
+      listEl.innerHTML = '<div style="color:#94a3b8; font-size:13px;">No notifications yet.</div>';
+      return;
+    }
+    listEl.innerHTML = list.map((n) => `
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:12px; padding:12px 14px; border-radius:10px; background:${n.read ? 'rgba(15,23,42,0.4)' : 'rgba(56,189,248,0.08)'}; border:1px solid ${n.read ? 'rgba(255,255,255,0.06)' : 'rgba(56,189,248,0.3)'};">
+        <div>
+          <div style="font-weight:700; color:#f8fafc; font-size:13px;">${escapeHtml(n.title)}</div>
+          <div style="color:#94a3b8; font-size:12px; margin-top:2px;">${escapeHtml(n.message)}</div>
+        </div>
+        <div style="font-size:11px; color:#64748b; white-space:nowrap;">${new Date(n.createdAt).toLocaleString()}</div>
+      </div>
+    `).join('');
+  } catch (err) {
+    console.warn('[ATRIA] Failed to load notifications:', err);
+  }
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+  void loadMonitorTab();
+  void loadNotificationsTab();
+
+  document.getElementById('btnRefreshMonitor')?.addEventListener('click', () => {
+    void loadMonitorTab();
+  });
+
+  document.getElementById('btnMarkAllNotifRead')?.addEventListener('click', async () => {
+    await sendBackground('app_mark_all_notifications_read');
+    await loadNotificationsTab();
+  });
+
+  document.getElementById('btnClearNotifs')?.addEventListener('click', async () => {
+    await sendBackground('app_clear_notifications');
+    await loadNotificationsTab();
+  });
+
+  document.getElementById('btnExportUserData')?.addEventListener('click', async () => {
+    const statusEl = document.getElementById('accountActionStatus');
+    try {
+      const data = await sendBackground('app_export_data');
+      const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `atria-career-data-${new Date().toISOString().slice(0, 10)}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      if (statusEl) statusEl.textContent = 'Exported all ATRIA profile, application, and notification data.';
+    } catch (err) {
+      if (statusEl) statusEl.textContent = `Export failed: ${err.message}`;
+    }
+  });
+
+  document.getElementById('btnDeleteUserData')?.addEventListener('click', async () => {
+    const statusEl = document.getElementById('accountActionStatus');
+    if (!confirm('Delete all locally stored candidate profiles, resumes, applications, and notifications? This cannot be undone.')) return;
+    try {
+      await sendBackground('app_delete_data');
+      await loadDashboard();
+      await loadCandidateProfile();
+      await checkResumeStatus();
+      await loadNotificationsTab();
+      if (statusEl) statusEl.textContent = 'All stored ATRIA data deleted.';
+    } catch (err) {
+      if (statusEl) statusEl.textContent = `Delete failed: ${err.message}`;
+    }
+  });
+});

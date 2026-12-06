@@ -4318,8 +4318,30 @@ async function handleMessage(msg, sender) {
           title: msg.title || sender.tab?.title || '',
           h1: msg.h1 || '',
         });
+        await applicationEngine.notificationsStore.addNotification({
+          type: 'success',
+          title: 'Application Submitted',
+          message: `${rec?.title || 'Application'} at ${rec?.company || 'Portal'} recorded in Tracker.`,
+          actionTab: 'tracker',
+        }).catch(() => {});
         return { ok: true, application: rec };
       }
+      case 'app_get_notifications':
+        return await applicationEngine.getNotifications({ unreadOnly: msg.unreadOnly === true });
+      case 'app_mark_notification_read':
+        return await applicationEngine.notificationsStore.markAsRead(msg.id);
+      case 'app_mark_all_notifications_read':
+        return await applicationEngine.notificationsStore.markAllRead();
+      case 'app_clear_notifications':
+        return await applicationEngine.notificationsStore.clearAll();
+      case 'app_get_portal_adapters':
+        return applicationEngine.getPortalAdapters();
+      case 'app_export_data':
+        return await applicationEngine.exportAllUserData();
+      case 'app_delete_data':
+        return await applicationEngine.deleteAllUserData();
+      case 'app_update_review_card':
+        return applicationEngine.approvalGuard.updateReviewCard(msg.reviewId, msg.updates || {});
       case 'app_approve_instant_application':
         return await applicationEngine.approveInstantApplication(msg.workflowId, msg.approvalToken, msg.reviewId);
       case 'app_get_profile_status':

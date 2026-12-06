@@ -3,7 +3,7 @@
  * Persistent Kanban store and analytics database for all user applications.
  */
 
-import { TRACKER_STATUSES } from './types.js';
+import { TRACKER_STATUSES, isValidTrackerTransition } from './types.js';
 
 const TRACKER_STORAGE_KEY = 'atria_application_tracker';
 
@@ -31,12 +31,23 @@ export class TrackerStore {
       }
     }
 
-    // Seed default sample entries if empty so the UI looks active and ready
-    if (this.memoryStore.size === 0) {
-      this._seedInitialData();
-    }
-
     this.initialized = true;
+  }
+
+  static normalizeUrl(url) {
+    return String(url || '').trim().split('#')[0].split('?')[0].replace(/\/+$/, '').toLowerCase();
+  }
+
+  async findDuplicateByUrl(url) {
+    await this.initialize();
+    const target = TrackerStore.normalizeUrl(url);
+    if (!target) return null;
+    for (const app of this.memoryStore.values()) {
+      if (TrackerStore.normalizeUrl(app.portalUrl) === target) {
+        return app;
+      }
+    }
+    return null;
   }
 
   async getAllApplications() {
@@ -95,16 +106,20 @@ export class TrackerStore {
     }
 
     const now = new Date().toISOString();
-    record.status = newStatus;
+    const normalizedStatus = String(newStatus || '').toLowerCase();
+    if (!isValidTrackerTransition(record.status, normalizedStatus)) {
+      throw new Error(`Invalid status transition from "${record.status}" to "${normalizedStatus}".`);
+    }
+    record.status = normalizedStatus;
     record.updatedAt = now;
 
-    if (newStatus === TRACKER_STATUSES.SUBMITTED && !record.submittedAt) {
+    if (normalizedStatus === TRACKER_STATUSES.SUBMITTED && !record.submittedAt) {
       record.submittedAt = now;
     }
 
     record.history.push({
       timestamp: now,
-      status: newStatus,
+      status: normalizedStatus,
       note
     });
 
@@ -124,22 +139,31 @@ export class TrackerStore {
   async getMetrics() {
     await this.initialize();
     const apps = Array.from(this.memoryStore.values());
+    const now = Date.now();
+    const weekAgo = now - 7 * 24 * 60 * 60 * 1000;
+    const monthAgo = now - 30 * 24 * 60 * 60 * 1000;
 
     const counts = {
       total: apps.length,
-      [TRACKER_STATUSES.BOOKMARKED]: 0,
-      [TRACKER_STATUSES.DRAFTING]: 0,
+      [TRACKER_STATUSES.SAVED]: 0,
+      [TRACKER_STATUSES.DRAFT]: 0,
       [TRACKER_STATUSES.READY_FOR_REVIEW]: 0,
+      [TRACKER_STATUSES.AWAITING_APPROVAL]: 0,
       [TRACKER_STATUSES.SUBMITTED]: 0,
+      [TRACKER_STATUSES.SUBMISSION_UNCONFIRMED]: 0,
       [TRACKER_STATUSES.IN_REVIEW]: 0,
+      [TRACKER_STATUSES.ASSESSMENT]: 0,
       [TRACKER_STATUSES.INTERVIEW]: 0,
-      [TRACKER_STATUSES.OFFERED]: 0,
+      [TRACKER_STATUSES.OFFER]: 0,
       [TRACKER_STATUSES.REJECTED]: 0,
-      [TRACKER_STATUSES.ARCHIVED]: 0
+      [TRACKER_STATUSES.WITHDRAWN]: 0,
+      [TRACKER_STATUSES.FAILED]: 0
     };
 
     let totalScore = 0;
     let scoredCount = 0;
+    let thisWeek = 0;
+    let thisMonth = 0;
 
     for (const app of apps) {
       if (counts[app.status] != null) {
@@ -149,17 +173,31 @@ export class TrackerStore {
         totalScore += app.matchScore;
         scoredCount++;
       }
+      const ts = new Date(app.submittedAt || app.createdAt || 0).getTime();
+      if (ts >= weekAgo) thisWeek++;
+      if (ts >= monthAgo) thisMonth++;
     }
 
-    const avgMatchScore = scoredCount > 0 ? Math.round(totalScore / scoredCount) : 85;
+    const avgMatchScore = scoredCount > 0 ? Math.round(totalScore / scoredCount) : 0;
+    const submittedCount = counts[TRACKER_STATUSES.SUBMITTED] + counts[TRACKER_STATUSES.IN_REVIEW] + counts[TRACKER_STATUSES.ASSESSMENT] + counts[TRACKER_STATUSES.INTERVIEW] + counts[TRACKER_STATUSES.OFFER];
+    const attemptedCount = submittedCount + counts[TRACKER_STATUSES.FAILED] + counts[TRACKER_STATUSES.SUBMISSION_UNCONFIRMED];
+    const successRate = attemptedCount > 0 ? Math.round((submittedCount / attemptedCount) * 100) : 0;
+    const interviewRate = submittedCount > 0 ? Math.round(((counts[TRACKER_STATUSES.INTERVIEW] + counts[TRACKER_STATUSES.OFFER]) / submittedCount) * 100) : 0;
 
     return {
       total: apps.length,
+      thisWeek,
+      thisMonth,
       submitted: counts[TRACKER_STATUSES.SUBMITTED],
       inReview: counts[TRACKER_STATUSES.IN_REVIEW],
+      assessment: counts[TRACKER_STATUSES.ASSESSMENT],
       interview: counts[TRACKER_STATUSES.INTERVIEW],
-      offered: counts[TRACKER_STATUSES.OFFERED],
+      offered: counts[TRACKER_STATUSES.OFFER],
       rejected: counts[TRACKER_STATUSES.REJECTED],
+      failed: counts[TRACKER_STATUSES.FAILED],
+      pendingApproval: counts[TRACKER_STATUSES.AWAITING_APPROVAL] + counts[TRACKER_STATUSES.READY_FOR_REVIEW],
+      successRate,
+      interviewRate,
       avgMatchScore,
       byStatus: counts
     };

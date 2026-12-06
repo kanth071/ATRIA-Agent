@@ -59,6 +59,67 @@ export class ApprovalGuard {
   }
 
   /**
+   * Computes a deterministic content hash for a review card so any post-approval
+   * field/document edit invalidates prior approval.
+   */
+  static computePayloadHash(card) {
+    const canonical = JSON.stringify({
+      opportunityTitle: card?.opportunityTitle || '',
+      companyOrInstitution: card?.companyOrInstitution || '',
+      portalUrl: card?.portalUrl || '',
+      fields: (card?.fields || []).map((f) => [f.label, f.value]),
+      documents: (card?.documents || []).map((d) => d.name),
+    });
+    let hash = 2166136261;
+    for (let i = 0; i < canonical.length; i++) {
+      hash ^= canonical.charCodeAt(i);
+      hash = Math.imul(hash, 16777619);
+    }
+    return `h_${(hash >>> 0).toString(16)}`;
+  }
+
+  /**
+   * Updates fields on a review card and invalidates any existing approval token
+   * if the payload hash changed.
+   */
+  updateReviewCard(reviewId, { fields, documents } = {}) {
+    const card = this.pendingReviews.get(reviewId);
+    if (!card) throw new Error(`Review card "${reviewId}" not found.`);
+    const prevHash = card.payloadHash || ApprovalGuard.computePayloadHash(card);
+    if (Array.isArray(fields)) {
+      card.fields = fields.map((f) => ({
+        label: f.label || f.fieldKey,
+        value: f.value,
+        category: f.category,
+        elementId: f.elementId,
+        isSensitive: Boolean(f.isSensitive),
+        requiresConfirmation: Boolean(f.requiresReview || f.requiresConfirmation),
+      }));
+    }
+    if (Array.isArray(documents)) {
+      card.documents = documents.map((d) => ({
+        name: d.name || d.fileName,
+        type: d.type || d.fileType,
+        size: d.size || null,
+      }));
+    }
+    const nextHash = ApprovalGuard.computePayloadHash(card);
+    card.payloadHash = nextHash;
+    let approvalInvalidated = false;
+    if (nextHash !== prevHash && card.status === 'APPROVED') {
+      card.status = 'AWAITING_REVIEW';
+      delete card.approvedAt;
+      for (const [tok, entry] of this.approvedTokens.entries()) {
+        if (entry.reviewId === reviewId) {
+          this.approvedTokens.delete(tok);
+        }
+      }
+      approvalInvalidated = true;
+    }
+    return { ok: true, card, approvalInvalidated, payloadHash: nextHash };
+  }
+
+  /**
    * Records explicit human approval and issues a one-time submission token.
    * @param {string} reviewId ID of the review card
    * @param {object} approvalDetails Approval payload containing user consent
@@ -78,10 +139,12 @@ export class ApprovalGuard {
     card.status = 'APPROVED';
     card.approvedAt = new Date().toISOString();
     card.confirmedDeclarations = approvalDetails.confirmedDeclarations || [];
+    card.payloadHash = ApprovalGuard.computePayloadHash(card);
 
     const approvalToken = {
       reviewId,
       workflowId: card.workflowId,
+      payloadHash: card.payloadHash,
       token,
       issuedAt: Date.now(),
       expiresAt: Date.now() + 15 * 60 * 1000 // 15 minute TTL
@@ -111,6 +174,11 @@ export class ApprovalGuard {
     if (!approval) return false;
 
     if (approval.workflowId !== workflowId) return false;
+    const card = this.pendingReviews.get(approval.reviewId);
+    if (card && approval.payloadHash && ApprovalGuard.computePayloadHash(card) !== approval.payloadHash) {
+      this.approvedTokens.delete(token);
+      return false;
+    }
     if (Date.now() > approval.expiresAt) {
       this.approvedTokens.delete(token);
       return false;
