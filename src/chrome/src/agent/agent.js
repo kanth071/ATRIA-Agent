@@ -46711,7 +46711,7 @@ Rules: no prose intro, no conclusion, no "this screenshot shows...", no layout d
   _isContextOverflowFailure(error) {
     const message = String(error?.message || error || '');
     if (isBillingQuotaError(error)) return false;
-    if (error?.httpStatus === 429 || error?.httpStatus === 529) return /request too large|must be reduced/i.test(message);
+    if (error?.httpStatus === 413 || error?.httpStatus === 429 || error?.httpStatus === 529) return /request too large|must be reduced|itpm/i.test(message);
     // A Cloud upstream failure gets transient retries, and its text can say
     // "context" or "exceeded" for other reasons (Go's "context deadline
     // exceeded"); only an explicit context-length overflow is trimmed instead
@@ -60429,7 +60429,7 @@ Rules: no prose intro, no conclusion, no "this screenshot shows...", no layout d
               }
             }
             const candidateProviderIds = [
-              'openrouter', 'groq', 'gemini', 'openai', 'anthropic', 'atria_cloud',
+              'gemini', 'openrouter', 'openai', 'anthropic', 'atria_cloud', 'groq',
               ...Array.from(this.providerManager?.providers?.keys() || []),
             ].filter((id, idx, arr) => id && !['webgpu', 'ollama', 'lmstudio'].includes(id) && arr.indexOf(id) === idx);
             const alternateProviderId = candidateProviderIds.find(id => {
@@ -60539,7 +60539,7 @@ Rules: no prose intro, no conclusion, no "this screenshot shows...", no layout d
             _traceStatus = 'error';
             if (runId) trace.recordStepEnd(runId, steps, { ok: false, code: traceFailureCode });
             const candidateProviderIds = [
-              'openrouter', 'groq', 'gemini', 'openai', 'anthropic', 'atria_cloud',
+              'gemini', 'openrouter', 'openai', 'anthropic', 'atria_cloud', 'groq',
               ...Array.from(this.providerManager?.providers?.keys() || []),
             ].filter((id, idx, arr) => id && !['webgpu', 'ollama', 'lmstudio'].includes(id) && arr.indexOf(id) === idx);
             const alternateProviderId = candidateProviderIds.find(id => {

@@ -17225,11 +17225,15 @@ async function claimAndRunLiveApplyPrompt(tabId) {
       tabId: numericTabId,
     }).catch(() => null);
     if (!claimed?.ok || !claimed.prompt) return false;
+    if (!providerSelect?.value && typeof loadProviders === 'function') {
+      await loadProviders().catch(() => {});
+    }
     await sendMessage({
       __mode: 'act',
       __agentPrompt: claimed.prompt,
       __agentDisplayText: claimed.displayText || '⚡ Apply to this job in real time',
       __agentTabId: claimed.tabId || numericTabId,
+      providerId: (providerSelect?.value || selectedProviderId || '').trim() || undefined,
     });
     return true;
   } catch (err) {
