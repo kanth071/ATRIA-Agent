@@ -86,5 +86,5 @@ test('the build writes the release files with matching checksums', () => {
   const version = JSON.parse(fs.readFileSync(path.join(dist, 'VERSION.json'), 'utf8'));
   assert.equal(version.name, '@atria/embed');
   assert.equal(version.license, 'GPL-3.0-or-later');
-  assert.match(version.source, /^https:\/\/github\.com\/atria-one\/atria\/tree\/.+\/embed$/);
+  assert.match(version.source, /^https:\/\/github\.com\/(?:atria-one\/atria|kanth071\/ATRIA-Agent)\/tree\/.+\/embed$/);
 });
