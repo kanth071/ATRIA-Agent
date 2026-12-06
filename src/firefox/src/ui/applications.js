@@ -173,9 +173,10 @@ function renderRecentAppsTable(apps) {
       <td><span class="badge badge-cyan">${escapeHtml(app.status)}</span></td>
       <td style="font-size:0.75rem;">${new Date(app.submittedAt || app.createdAt).toLocaleDateString()}</td>
       <td>
-        <button class="btn-ghost" style="padding:4px 8px; font-size:0.75rem;" onclick="window.viewApplication('${app.id}')">View</button>
+        <button type="button" class="btn-ghost btn-view-app" style="padding:4px 8px; font-size:0.75rem;">View</button>
       </td>
     `;
+    tr.querySelector('.btn-view-app')?.addEventListener('click', () => window.viewApplication(app.id));
     tbody.appendChild(tr);
   });
 }
@@ -273,10 +274,11 @@ async function loadOpportunities() {
           <p class="opp-desc">${escapeHtml(opp.description || '')}</p>
         </div>
         <div style="display:flex; gap:8px; margin-top:14px;">
-          <button class="btn-primary" style="flex:1;" onclick="window.applyToOpportunity('${opp.id}')">Apply with ATRIA</button>
-          <a href="${opp.portalUrl}" target="_blank" class="btn-ghost" style="text-decoration:none;">&#128279;</a>
+          <button type="button" class="btn-primary btn-apply-opp" style="flex:1;">Apply with ATRIA</button>
+          <a href="${escapeHtml(opp.portalUrl || '#')}" target="_blank" class="btn-ghost" style="text-decoration:none;">&#128279;</a>
         </div>
       `;
+      card.querySelector('.btn-apply-opp')?.addEventListener('click', () => window.applyToOpportunity(opp.id));
       grid.appendChild(card);
     });
   } catch (err) {
