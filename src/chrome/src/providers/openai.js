@@ -1023,13 +1023,12 @@ export class OpenAICompatibleProvider extends BaseLLMProvider {
         if (pName.includes('groq')) {
           healedModel = this.model !== 'llama-3.3-70b-versatile' ? 'llama-3.3-70b-versatile' : 'llama3-70b-8192';
         } else if (pName.includes('gemini')) {
-          healedModel = this.model !== 'gemini-2.0-flash' ? 'gemini-2.0-flash' : 'gemini-1.5-flash';
+          healedModel = this.model !== 'gemini-2.5-flash' ? 'gemini-2.5-flash' : 'gemini-2.0-flash';
         } else if (pName.includes('openrouter')) {
           healedModel = this.model !== 'openrouter/free' ? 'openrouter/free' : 'meta-llama/llama-3.3-70b-instruct:free';
         }
         if (healedModel && healedModel !== this.model) {
           console.warn(`[ATRIA] Auto-healing broken model "${this.model}" -> "${healedModel}"`);
-          this.model = healedModel;
           this.config.model = healedModel;
           try {
             const providerId = pName.includes('groq') ? 'groq' : (pName.includes('gemini') ? 'gemini' : 'openrouter');
@@ -1237,13 +1236,12 @@ export class OpenAICompatibleProvider extends BaseLLMProvider {
         if (pName.includes('groq')) {
           healedModel = this.model !== 'llama-3.3-70b-versatile' ? 'llama-3.3-70b-versatile' : 'llama3-70b-8192';
         } else if (pName.includes('gemini')) {
-          healedModel = this.model !== 'gemini-2.0-flash' ? 'gemini-2.0-flash' : 'gemini-1.5-flash';
+          healedModel = this.model !== 'gemini-2.5-flash' ? 'gemini-2.5-flash' : 'gemini-2.0-flash';
         } else if (pName.includes('openrouter')) {
           healedModel = this.model !== 'openrouter/free' ? 'openrouter/free' : 'meta-llama/llama-3.3-70b-instruct:free';
         }
         if (healedModel && healedModel !== this.model) {
           console.warn(`[ATRIA] Auto-healing broken model "${this.model}" -> "${healedModel}"`);
-          this.model = healedModel;
           this.config.model = healedModel;
           try {
             const providerId = pName.includes('groq') ? 'groq' : (pName.includes('gemini') ? 'gemini' : 'openrouter');
@@ -1336,13 +1334,12 @@ export class OpenAICompatibleProvider extends BaseLLMProvider {
         if (pName.includes('groq')) {
           healedModel = this.model !== 'llama-3.3-70b-versatile' ? 'llama-3.3-70b-versatile' : 'llama3-70b-8192';
         } else if (pName.includes('gemini')) {
-          healedModel = this.model !== 'gemini-2.0-flash' ? 'gemini-2.0-flash' : 'gemini-1.5-flash';
+          healedModel = this.model !== 'gemini-2.5-flash' ? 'gemini-2.5-flash' : 'gemini-2.0-flash';
         } else if (pName.includes('openrouter')) {
           healedModel = this.model !== 'openrouter/free' ? 'openrouter/free' : 'meta-llama/llama-3.3-70b-instruct:free';
         }
         if (healedModel && healedModel !== this.model) {
           console.warn(`[ATRIA] Auto-healing broken stream model "${this.model}" -> "${healedModel}"`);
-          this.model = healedModel;
           this.config.model = healedModel;
           try {
             const providerId = pName.includes('groq') ? 'groq' : (pName.includes('gemini') ? 'gemini' : 'openrouter');
