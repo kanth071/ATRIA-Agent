@@ -2141,12 +2141,18 @@ async function autoAttachResumeToTab(tabId) {
             if (el.offsetParent === null) continue;
             const t = getLabelText(el);
             if (!t || /\b(search|query|where|what|filter|otp|code|captcha)\b/i.test(t)) continue;
+            const isEssayOrCustomPrompt = t.length > 75 || /\b(describe|explain|share\s+one|why\s+do|how\s+did|tell\s+us|paste\s+a|transcript|essay|cover\s*letter)\b/i.test(t);
+            if (isEssayOrCustomPrompt) {
+              const curVal = el.isContentEditable ? el.textContent : el.value;
+              if (!curVal || !String(curVal).trim()) unfilledCount += 1;
+              continue;
+            }
             let matched = false;
             if (/\bfirst\s*name\b|\bgiven\s*name\b/i.test(t)) {
               matched = setVal(el, cand.firstName);
             } else if (/\blast\s*name\b|\bfamily\s*name\b|\bsurname\b/i.test(t)) {
               matched = setVal(el, cand.lastName);
-            } else if (/\bfull\s*name\b|\byour\s*name\b|\bcandidate\s*name\b|^name\b/i.test(t)) {
+            } else if (/\bfull\s*name\b|\byour\s*name\b|\bcandidate\s*name\b|^name\s*\*?$/i.test(t)) {
               matched = setVal(el, cand.fullName);
             } else if (el.type === 'email' || /\be-?mail\b/i.test(t)) {
               matched = setVal(el, cand.email);
