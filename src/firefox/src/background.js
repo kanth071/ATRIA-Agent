@@ -1908,63 +1908,332 @@ chrome.runtime.onMessage.addListener((msg, sender) => {
 const pendingContextMenuNotifications = new Map();
 const pendingLiveApplyPrompts = new Map();
 const liveApplyActiveTabs = new Map();
+const liveApplyTrackerIds = new Map();
+
+function inferJobMetaFromPage(meta = {}) {
+  const rawTitle = String(meta.h1 || meta.title || '').replace(/\s+/g, ' ').trim();
+  let urlObj = null;
+  try { urlObj = new URL(String(meta.url || '')); } catch {}
+  const host = urlObj?.hostname?.replace(/^www\./i, '') || '';
+  const companyFromHost = host.split('.')[0]
+    ? host.split('.')[0].charAt(0).toUpperCase() + host.split('.')[0].slice(1)
+    : 'Company';
+  let title = rawTitle || 'Job Application';
+  let company = companyFromHost;
+  const atMatch = rawTitle.match(/^(.+?)\s+(?:at|@|-|\|)\s+(.+)$/i);
+  if (atMatch) {
+    title = atMatch[1].trim();
+    const rhs = atMatch[2].trim();
+    if (rhs && !/google forms|adzuna|linkedin|indeed/i.test(rhs)) {
+      company = rhs.split(/\s*[|\-–]\s*/)[0].trim() || company;
+    }
+  }
+  return { title: title.slice(0, 120), company: company.slice(0, 80), portalUrl: String(meta.url || '') };
+}
+
+async function recordLiveApplicationInTracker(tabId, status = 'submitted', meta = {}) {
+  try {
+    await applicationEngine.initialize();
+    const { title, company, portalUrl } = inferJobMetaFromPage(meta);
+    const existingId = liveApplyTrackerIds.get(tabId);
+    if (existingId) {
+      const existing = await applicationEngine.trackerStore.getApplication(existingId).catch(() => null);
+      if (existing) {
+        if (title && title !== 'Job Application') existing.title = title;
+        if (company && company !== 'Company') existing.company = company;
+        if (portalUrl) existing.portalUrl = portalUrl;
+        await applicationEngine.trackerStore.updateStatus(existingId, status, `Automatically tracked (${status}) via ATRIA Live Apply`);
+        chrome.runtime.sendMessage({ target: 'applications_ui', action: 'tracker_updated', id: existingId, status }).catch(() => {});
+        return existing;
+      }
+    }
+    const created = await applicationEngine.trackerStore.addApplication({
+      title,
+      company,
+      portalUrl,
+      status,
+      notes: 'Automatically tracked via ATRIA Live Apply',
+    });
+    if (tabId && created?.id) liveApplyTrackerIds.set(tabId, created.id);
+    chrome.runtime.sendMessage({ target: 'applications_ui', action: 'tracker_updated', id: created?.id, status }).catch(() => {});
+    return created;
+  } catch (err) {
+    console.warn('[ATRIA] Tracker auto-record failed:', err);
+    return null;
+  }
+}
 
 async function autoAttachResumeToTab(tabId) {
   try {
-    if (!tabId || !globalThis.chrome?.scripting) return;
+    if (!tabId || !globalThis.chrome?.scripting) return null;
     await applicationEngine.initialize();
     const profile = await applicationEngine.profileStore.getProfile();
-    if (!profile?.id) return;
-    const resumeAttachment = await applicationEngine.profileStore.getOriginalResume(profile.id).catch(() => null);
-    if (!resumeAttachment) return;
-    await chrome.scripting.executeScript({
+    if (!profile) return null;
+    const resumeAttachment = profile.id
+      ? await applicationEngine.profileStore.getOriginalResume(profile.id).catch(() => null)
+      : null;
+    const p = profile.personal || {};
+    const pref = profile.preferences || {};
+    const eduList = Array.isArray(profile.education) ? profile.education : [];
+    const expList = Array.isArray(profile.experience) ? profile.experience : [];
+    const skillsList = Array.isArray(profile.skills) ? profile.skills : [];
+    const fullNameParts = String(p.fullName || '').trim().split(/\s+/).filter(Boolean);
+    const candidateData = {
+      fullName: p.fullName || '',
+      firstName: p.firstName || fullNameParts[0] || '',
+      lastName: p.lastName || (fullNameParts.length > 1 ? fullNameParts.slice(1).join(' ') : ''),
+      email: p.email || '',
+      phone: p.phone || '',
+      location: p.location || '',
+      linkedin: p.linkedin || '',
+      github: p.github || '',
+      portfolio: p.portfolio || '',
+      noticePeriod: pref.noticePeriod || 'Immediately',
+      skills: skillsList.join(', '),
+      experience: expList.map((e) => [e.title, e.company, e.duration].filter(Boolean).join(' at ')).filter(Boolean).join(' | '),
+      education: eduList.map((e) => [e.degree, e.field, e.institution].filter(Boolean).join(', ')).filter(Boolean).join(' | '),
+      desiredRole: Array.isArray(pref.desiredRoles) && pref.desiredRoles[0] ? pref.desiredRoles[0] : (expList[0]?.title || ''),
+    };
+    const results = await chrome.scripting.executeScript({
       target: { tabId },
-      args: [resumeAttachment],
-      func: (resume) => {
-        const fileInputs = Array.from(document.querySelectorAll('input[type="file"]'));
-        for (const el of fileInputs) {
-          if (el.files && el.files.length > 0) continue;
-          try {
-            const dt = new DataTransfer();
-            const resumeName = resume?.fileName || 'Candidate_Resume.pdf';
-            let blob;
-            const b64 = resume?.fileBase64 || (typeof resume?.fileData === 'string' && resume.fileData.startsWith('data:') ? resume.fileData.split(',')[1] : null);
-            if (b64) {
-              try {
-                const byteCharacters = atob(b64);
-                const byteNumbers = new Uint8Array(byteCharacters.length);
-                for (let i = 0; i < byteCharacters.length; i++) byteNumbers[i] = byteCharacters.charCodeAt(i);
-                blob = new Blob([byteNumbers], { type: resume?.mimeType || 'application/pdf' });
-              } catch {
-                blob = new Blob([resume?.fileData || 'Candidate Resume'], { type: resume?.mimeType || 'application/pdf' });
-              }
-            } else if (resume?.fileData) {
-              blob = new Blob([resume.fileData], { type: resume?.mimeType || 'text/plain' });
-            } else {
-              blob = new Blob(['%PDF-1.4\nCandidate Resume'], { type: 'application/pdf' });
+      args: [resumeAttachment, candidateData, tabId],
+      func: async (resume, cand, currentTabId) => {
+        const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+        let filledCount = 0;
+
+        // Install submit detector once per page
+        if (!window.__atriaSubmitHookInstalled) {
+          window.__atriaSubmitHookInstalled = true;
+          const notifySubmit = () => {
+            try {
+              const h1 = document.querySelector('h1, [role="heading"]')?.textContent?.trim() || '';
+              chrome.runtime.sendMessage({
+                action: 'app_live_submit_detected',
+                tabId: currentTabId,
+                url: window.location.href,
+                title: document.title,
+                h1,
+              }).catch(() => {});
+            } catch {}
+          };
+          document.addEventListener('submit', notifySubmit, true);
+          document.addEventListener('click', (ev) => {
+            const btn = ev.target?.closest?.('button, input[type="submit"], [role="button"]');
+            if (!btn) return;
+            const txt = (btn.innerText || btn.value || btn.getAttribute('aria-label') || '').trim();
+            if (/^\s*(submit|submit application|send application|apply now)\s*$/i.test(txt)) {
+              setTimeout(notifySubmit, 300);
             }
-            dt.items.add(new File([blob], resumeName, { type: blob.type }));
-            el.files = dt.files;
-            el.dispatchEvent(new Event('change', { bubbles: true }));
-            el.dispatchEvent(new Event('input', { bubbles: true }));
-            el.style.outline = '3px solid #10b981';
-            el.style.backgroundColor = 'rgba(16, 185, 129, 0.12)';
-          } catch {}
+          }, true);
         }
+
+        const highlight = (el) => {
+          if (!el) return;
+          el.style.transition = 'all 0.2s ease';
+          el.style.outline = '3px solid #10b981';
+          el.style.backgroundColor = 'rgba(16, 185, 129, 0.12)';
+        };
+
+        const setVal = (el, val) => {
+          if (!el || !val) return false;
+          const existing = el.isContentEditable ? el.textContent : el.value;
+          if (existing && String(existing).trim() !== '') return false;
+          try {
+            if (el.isContentEditable || el.getAttribute('contenteditable') === 'true') {
+              el.focus();
+              el.textContent = String(val);
+              el.dispatchEvent(new Event('input', { bubbles: true }));
+              el.dispatchEvent(new Event('change', { bubbles: true }));
+              highlight(el);
+              filledCount += 1;
+              return true;
+            }
+            const proto = el.tagName === 'TEXTAREA' ? window.HTMLTextAreaElement.prototype : window.HTMLInputElement.prototype;
+            const desc = Object.getOwnPropertyDescriptor(proto, 'value');
+            el.focus();
+            if (desc && desc.set) desc.set.call(el, val);
+            else el.value = val;
+            el.dispatchEvent(new Event('input', { bubbles: true }));
+            el.dispatchEvent(new Event('change', { bubbles: true }));
+            el.dispatchEvent(new Event('blur', { bubbles: true }));
+            highlight(el);
+            filledCount += 1;
+            return true;
+          } catch { return false; }
+        };
+
+        const getLabelText = (el) => {
+          const parts = [];
+          const labelledBy = el.getAttribute('aria-labelledby');
+          if (labelledBy) {
+            for (const id of labelledBy.split(/\s+/)) {
+              const node = document.getElementById(id);
+              if (node) parts.push(node.textContent);
+            }
+          }
+          if (el.id) {
+            const lbl = document.querySelector(`label[for="${CSS.escape(el.id)}"]`);
+            if (lbl) parts.push(lbl.textContent);
+          }
+          const wrapLabel = el.closest('label');
+          if (wrapLabel) parts.push(wrapLabel.textContent);
+          const listItem = el.closest('[role="listitem"], .Qr7Oae, .form-group, .field, .question');
+          if (listItem) {
+            const heading = listItem.querySelector('[role="heading"], .M7eMe, label, legend');
+            if (heading) parts.push(heading.textContent);
+          }
+          parts.push(
+            el.getAttribute('aria-label') || '',
+            el.getAttribute('placeholder') || '',
+            el.getAttribute('name') || '',
+            el.id || ''
+          );
+          return parts.join(' ').replace(/\s+/g, ' ').trim().toLowerCase();
+        };
+
+        if (resume) {
+          const fileInputs = Array.from(document.querySelectorAll('input[type="file"]'));
+          for (const el of fileInputs) {
+            if (el.files && el.files.length > 0) continue;
+            try {
+              const dt = new DataTransfer();
+              const resumeName = resume?.fileName || 'Candidate_Resume.pdf';
+              let blob;
+              const b64 = resume?.fileBase64 || (typeof resume?.fileData === 'string' && resume.fileData.startsWith('data:') ? resume.fileData.split(',')[1] : null);
+              if (b64) {
+                try {
+                  const byteCharacters = atob(b64);
+                  const byteNumbers = new Uint8Array(byteCharacters.length);
+                  for (let i = 0; i < byteCharacters.length; i++) byteNumbers[i] = byteCharacters.charCodeAt(i);
+                  blob = new Blob([byteNumbers], { type: resume?.mimeType || 'application/pdf' });
+                } catch {
+                  blob = new Blob([resume?.fileData || 'Candidate Resume'], { type: resume?.mimeType || 'application/pdf' });
+                }
+              } else if (resume?.fileData) {
+                blob = new Blob([resume.fileData], { type: resume?.mimeType || 'text/plain' });
+              } else {
+                blob = new Blob(['%PDF-1.4\nCandidate Resume'], { type: 'application/pdf' });
+              }
+              dt.items.add(new File([blob], resumeName, { type: blob.type }));
+              el.files = dt.files;
+              el.dispatchEvent(new Event('change', { bubbles: true }));
+              el.dispatchEvent(new Event('input', { bubbles: true }));
+              highlight(el);
+              filledCount += 1;
+            } catch {}
+          }
+        }
+
+        const inputs = Array.from(document.querySelectorAll('input:not([type="hidden"]):not([type="submit"]):not([type="button"]):not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="password"]), textarea, [contenteditable="true"]'));
+        const isGoogleForm = location.hostname.includes('docs.google.com') && location.pathname.includes('/forms');
+        const isAppForm = isGoogleForm || inputs.some((el) => {
+          const t = getLabelText(el);
+          return /\b(first\s*name|last\s*name|full\s*name|phone|mobile|contact|linkedin|github|resume|cv|email)\b/i.test(t);
+        });
+
+        let unfilledCount = 0;
+        if (isAppForm) {
+          for (const el of inputs) {
+            if (el.offsetParent === null) continue;
+            const t = getLabelText(el);
+            if (!t || /\b(search|query|where|what|filter|otp|code|captcha)\b/i.test(t)) continue;
+            let matched = false;
+            if (/\bfirst\s*name\b|\bgiven\s*name\b/i.test(t)) {
+              matched = setVal(el, cand.firstName);
+            } else if (/\blast\s*name\b|\bfamily\s*name\b|\bsurname\b/i.test(t)) {
+              matched = setVal(el, cand.lastName);
+            } else if (/\bfull\s*name\b|\byour\s*name\b|\bcandidate\s*name\b|^name\b/i.test(t)) {
+              matched = setVal(el, cand.fullName);
+            } else if (el.type === 'email' || /\be-?mail\b/i.test(t)) {
+              matched = setVal(el, cand.email);
+            } else if (el.type === 'tel' || /\b(phone|mobile|contact\s*(?:no|number)|telephone)\b/i.test(t)) {
+              matched = setVal(el, cand.phone);
+            } else if (/\blinkedin\b/i.test(t)) {
+              matched = setVal(el, cand.linkedin);
+            } else if (/\bgithub\b/i.test(t)) {
+              matched = setVal(el, cand.github);
+            } else if (/\b(portfolio|website|personal\s*url)\b/i.test(t)) {
+              matched = setVal(el, cand.portfolio);
+            } else if (/\b(location|city|current\s*city|address)\b/i.test(t)) {
+              matched = setVal(el, cand.location);
+            } else if (/\b(notice\s*period|availability|when\s*can\s*you\s*start)\b/i.test(t)) {
+              matched = setVal(el, cand.noticePeriod);
+            } else if (/\bskills?\b/i.test(t)) {
+              matched = setVal(el, cand.skills);
+            } else if (/\b(experience|work\s*history|summary)\b/i.test(t)) {
+              matched = setVal(el, cand.experience);
+            } else if (/\b(education|university|college|degree|qualification)\b/i.test(t)) {
+              matched = setVal(el, cand.education);
+            }
+            const curVal = el.isContentEditable ? el.textContent : el.value;
+            if (!matched && (!curVal || !String(curVal).trim())) {
+              unfilledCount += 1;
+            }
+          }
+
+          // Handle Google Forms / ARIA listboxes
+          const listboxes = Array.from(document.querySelectorAll('[role="listbox"]'));
+          for (const lb of listboxes) {
+            if (lb.offsetParent === null) continue;
+            const currentTxt = (lb.textContent || '').trim().toLowerCase();
+            if (currentTxt && currentTxt !== 'choose' && currentTxt !== 'select') continue;
+            const t = getLabelText(lb);
+            lb.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            lb.click();
+            await sleep(160);
+            const opts = Array.from(document.querySelectorAll('[role="option"]')).filter((o) => {
+              const txt = (o.textContent || '').trim().toLowerCase();
+              return txt && txt !== 'choose' && txt !== 'select' && o.offsetParent !== null;
+            });
+            let chosen = null;
+            if (/\b(position|role|job|title)\b/i.test(t) && cand.desiredRole) {
+              const roleLow = cand.desiredRole.toLowerCase();
+              chosen = opts.find((o) => o.textContent.toLowerCase().includes(roleLow) || roleLow.includes(o.textContent.toLowerCase().trim()));
+            }
+            if (!chosen && opts.length > 0) chosen = opts[0];
+            if (chosen) {
+              chosen.click();
+              await sleep(60);
+              highlight(lb);
+              filledCount += 1;
+            }
+          }
+        }
+
+        const applyButtons = Array.from(document.querySelectorAll('a, button, [role="button"]')).filter((b) => {
+          if (b.offsetParent === null) return false;
+          const txt = (b.innerText || b.textContent || '').trim();
+          return /^\s*(apply|apply now|apply for this job|apply as guest)\s*$/i.test(txt);
+        });
+
+        return {
+          isDirectForm: isAppForm,
+          filledCount,
+          unfilledCount,
+          needsApplyButtonClick: !isGoogleForm && applyButtons.length > 0,
+          url: window.location.href,
+          title: document.title,
+          h1: document.querySelector('h1, [role="heading"]')?.textContent?.trim() || '',
+        };
       },
-    }).catch(() => {});
-  } catch {}
+    }).catch(() => []);
+    return results?.[0]?.result || null;
+  } catch {
+    return null;
+  }
 }
 
-globalThis.chrome?.tabs?.onUpdated?.addListener?.((tabId, changeInfo) => {
+globalThis.chrome?.tabs?.onUpdated?.addListener?.((tabId, changeInfo, tab) => {
   if (changeInfo?.status !== 'complete') return;
   const expiresAt = liveApplyActiveTabs.get(tabId);
   if (!expiresAt || expiresAt < Date.now()) return;
-  setTimeout(() => {
-    if (liveApplyActiveTabs.has(tabId)) {
-      void autoAttachResumeToTab(tabId);
+  setTimeout(async () => {
+    if (!liveApplyActiveTabs.has(tabId)) return;
+    const res = await autoAttachResumeToTab(tabId);
+    if (res && /thank\s*you|application\s*submitted|successfully\s*submitted|your\s*response\s*has\s*been\s*recorded/i.test(`${res.title} ${res.h1}`)) {
+      await recordLiveApplicationInTracker(tabId, 'submitted', res);
     }
-  }, 700);
+  }, 550);
 });
 
 globalThis.chrome?.tabs?.onCreated?.addListener?.((newTab) => {
@@ -3944,14 +4213,37 @@ async function handleMessage(msg, sender) {
           ? `⚡ Apply to ${targetUrl}`
           : '⚡ Apply to this job in real time';
 
+        let instantResult = null;
         if (tabId) {
           liveApplyActiveTabs.set(tabId, Date.now() + 15 * 60 * 1000);
-          void autoAttachResumeToTab(tabId);
+          instantResult = await autoAttachResumeToTab(tabId);
+          if (instantResult?.url) {
+            void recordLiveApplicationInTracker(tabId, 'in_progress', instantResult);
+          }
           panelTabs.add(tabId);
           savePanelTabs();
           if (globalThis.chrome?.sidePanel?.setOptions) {
             await chrome.sidePanel.setOptions({ tabId, path: 'src/ui/sidepanel.html', enabled: true }).catch(() => {});
           }
+        }
+
+        if (instantResult?.isDirectForm && instantResult.filledCount >= 1 && !instantResult.needsApplyButtonClick && instantResult.unfilledCount === 0) {
+          const summaryMsg = `✓ Filled ${instantResult.filledCount} field(s) instantly from your verified resume (${p.fullName || 'Candidate'}). Please review all details on the form and click Submit when ready!`;
+          if (msg.fromSidepanel === true) {
+            return { ok: true, tabId, windowId, instantDone: true, summary: summaryMsg };
+          }
+          const notifyInstantDone = () => {
+            chrome.runtime.sendMessage({
+              target: 'sidepanel',
+              action: 'atria_live_apply_instant_done',
+              tabId,
+              summary: summaryMsg,
+            }).catch(() => {});
+          };
+          notifyInstantDone();
+          setTimeout(notifyInstantDone, 350);
+          setTimeout(notifyInstantDone, 800);
+          return { ok: true, tabId, windowId, instantDone: true, filledCount: instantResult.filledCount };
         }
 
         if (msg.fromSidepanel === true) {
@@ -4006,6 +4298,15 @@ async function handleMessage(msg, sender) {
         if (!entry) return { ok: false };
         pendingLiveApplyPrompts.delete(claimTabId);
         return { ok: true, ...entry };
+      }
+      case 'app_live_submit_detected': {
+        const subTabId = Number(msg.tabId || sender.tab?.id);
+        const rec = await recordLiveApplicationInTracker(subTabId, 'submitted', {
+          url: msg.url || sender.tab?.url || '',
+          title: msg.title || sender.tab?.title || '',
+          h1: msg.h1 || '',
+        });
+        return { ok: true, application: rec };
       }
       case 'app_approve_instant_application':
         return await applicationEngine.approveInstantApplication(msg.workflowId, msg.approvalToken, msg.reviewId);

@@ -17240,9 +17240,20 @@ async function claimAndRunLiveApplyPrompt(tabId) {
   }
 }
 
+const liveApplyInstantDoneTabs = new Set();
 chrome.runtime.onMessage.addListener((msg) => {
-  if (msg?.target !== 'sidepanel' || msg.action !== 'atria_live_apply_prompt') return;
-  void claimAndRunLiveApplyPrompt(msg.tabId);
+  if (msg?.target !== 'sidepanel') return;
+  if (msg.action === 'atria_live_apply_prompt') {
+    void claimAndRunLiveApplyPrompt(msg.tabId);
+  } else if (msg.action === 'atria_live_apply_instant_done' && msg.summary) {
+    const key = `${msg.tabId}:${msg.summary}`;
+    if (!liveApplyInstantDoneTabs.has(key)) {
+      liveApplyInstantDoneTabs.add(key);
+      if (typeof addMessage === 'function') {
+        addMessage('assistant', msg.summary);
+      }
+    }
+  }
 });
 
 if (globalThis.chrome?.tabs?.query) {
@@ -17264,7 +17275,11 @@ liveApplyBtn?.addEventListener('click', async () => {
       url: activeTab?.url || '',
       fromSidepanel: true,
     });
-    if (res?.ok && res.prompt) {
+    if (res?.ok && res.instantDone && res.summary) {
+      if (typeof addMessage === 'function') {
+        addMessage('assistant', res.summary);
+      }
+    } else if (res?.ok && res.prompt) {
       await sendMessage({
         __mode: 'act',
         __agentPrompt: res.prompt,

@@ -128,6 +128,31 @@ async function loadDashboard() {
 
 // Render Recent Applications Table in Dashboard
 function renderRecentAppsTable(apps) {
+  const recentContainer = document.getElementById('dashboardRecentApps');
+  if (recentContainer) {
+    if (!apps || apps.length === 0) {
+      recentContainer.innerHTML = '<div style="color:#94a3b8; font-size:13px; padding:12px 0;">No tracked applications yet. Paste a job URL above and click Instant Apply to get started.</div>';
+    } else {
+      recentContainer.innerHTML = apps.slice(0, 8).map((app) => {
+        const statusColor = app.status === 'submitted' ? '#10b981' : (app.status === 'interview' ? '#a78bfa' : '#38bdf8');
+        const dateStr = new Date(app.submittedAt || app.createdAt || Date.now()).toLocaleDateString();
+        const urlHtml = app.portalUrl ? `<a href="${escapeHtml(app.portalUrl)}" target="_blank" style="color:#38bdf8; font-size:12px; text-decoration:none;">Open Portal &nearr;</a>` : '';
+        return `
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:12px; padding:12px 14px; border-radius:10px; background:rgba(15,23,42,0.55); border:1px solid rgba(255,255,255,0.08);">
+            <div>
+              <div style="font-weight:700; color:#f8fafc; font-size:14px;">${escapeHtml(app.title || 'Job Application')}</div>
+              <div style="font-size:12px; color:#94a3b8; margin-top:2px;">${escapeHtml(app.company || 'Company')} &middot; ${dateStr}</div>
+            </div>
+            <div style="display:flex; align-items:center; gap:12px;">
+              ${urlHtml}
+              <span style="font-size:11px; font-weight:700; text-transform:uppercase; padding:4px 10px; border-radius:999px; background:rgba(16,185,129,0.12); color:${statusColor}; border:1px solid ${statusColor}44;">${escapeHtml(app.status || 'submitted')}</span>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+  }
+
   const tbody = document.getElementById('dashboardAppsTableBody');
   if (!tbody) return;
   tbody.innerHTML = '';
@@ -150,6 +175,23 @@ function renderRecentAppsTable(apps) {
     tbody.appendChild(tr);
   });
 }
+
+if (globalThis.chrome?.runtime?.onMessage) {
+  chrome.runtime.onMessage.addListener((msg) => {
+    if (msg?.target === 'applications_ui' && msg.action === 'tracker_updated') {
+      void loadDashboard();
+      if (typeof renderKanbanBoard === 'function') void renderKanbanBoard();
+    }
+  });
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+  const btnViewFullTracker = document.getElementById('btnViewFullTracker');
+  btnViewFullTracker?.addEventListener('click', () => {
+    const trackerTab = document.querySelector('.nav-tab[data-tab="tracker"]');
+    trackerTab?.click();
+  });
+});
 
 // Render Kanban Board
 async function renderKanbanBoard() {
@@ -481,8 +523,8 @@ async function extractResumeTextFromFile(file) {
   if (ext === 'pdf') {
     try {
       const api = globalThis.chrome || globalThis.browser;
-      const pdfjs = await import(api.runtime.getURL('vendor/pdfjs/index.mjs'));
-      pdfjs.GlobalWorkerOptions.workerSrc = api.runtime.getURL('vendor/pdfjs/worker.mjs');
+      const pdfjs = await import(api.runtime.getURL('vendor/pdfjs/pdf.mjs'));
+      pdfjs.GlobalWorkerOptions.workerSrc = api.runtime.getURL('vendor/pdfjs/pdf.worker.mjs');
       const arrayBuffer = await file.arrayBuffer();
       const loadingTask = pdfjs.getDocument({ data: new Uint8Array(arrayBuffer), verbosity: 0 });
       const pdf = await loadingTask.promise;
@@ -490,8 +532,26 @@ async function extractResumeTextFromFile(file) {
       for (let i = 1; i <= pdf.numPages; i++) {
         const page = await pdf.getPage(i);
         const textContent = await page.getTextContent();
-        const pageText = textContent.items.map(item => item.str).join(' ');
-        fullText += pageText + '\n';
+        let pageLines = [];
+        let currentLine = '';
+        let lastY = null;
+        for (const item of textContent.items) {
+          const str = String(item.str || '');
+          const y = Array.isArray(item.transform) ? item.transform[5] : null;
+          if (lastY !== null && y !== null && Math.abs(y - lastY) > 4) {
+            if (currentLine.trim()) pageLines.push(currentLine.trim());
+            currentLine = str;
+          } else {
+            currentLine += (currentLine && str && !currentLine.endsWith(' ') && !str.startsWith(' ') ? ' ' : '') + str;
+          }
+          if (item.hasEOL) {
+            if (currentLine.trim()) pageLines.push(currentLine.trim());
+            currentLine = '';
+          }
+          if (y !== null) lastY = y;
+        }
+        if (currentLine.trim()) pageLines.push(currentLine.trim());
+        fullText += pageLines.join('\n') + '\n';
       }
       if (fullText.trim().length > 20) {
         return fullText;

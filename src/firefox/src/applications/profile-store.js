@@ -181,18 +181,21 @@ export class CandidateProfileStore {
     if (extractedData.personal?.portfolio) addFact('personal.portfolio', extractedData.personal.portfolio);
     if (extractedData.personal?.workAuthorization) addFact('personal.workAuthorization', extractedData.personal.workAuthorization);
 
+    const basePersonal = current.verifiedByUser ? (current.personal || {}) : {};
     const merged = {
       ...current,
       personal: {
-        ...current.personal,
+        ...basePersonal,
         ...(extractedData.personal || {}),
-        firstName: firstName || current.personal?.firstName || '',
-        lastName: lastName || current.personal?.lastName || ''
+        firstName: firstName || basePersonal.firstName || '',
+        lastName: lastName || basePersonal.lastName || ''
       },
-      education: extractedData.education?.length ? extractedData.education : current.education,
-      experience: extractedData.experience?.length ? extractedData.experience : current.experience,
-      projects: extractedData.projects?.length ? extractedData.projects : current.projects,
-      skills: [...new Set([...(extractedData.skills || current.skills || [])])],
+      education: extractedData.education?.length ? extractedData.education : (current.verifiedByUser ? current.education : []),
+      experience: extractedData.experience?.length ? extractedData.experience : (current.verifiedByUser ? current.experience : []),
+      projects: extractedData.projects?.length ? extractedData.projects : (current.verifiedByUser ? current.projects : []),
+      skills: extractedData.skills?.length
+        ? [...new Set([...extractedData.skills, ...(current.verifiedByUser ? (current.skills || []) : [])])]
+        : (current.verifiedByUser ? (current.skills || []) : []),
       facts: existingFacts,
       completenessScore: extractedData.completenessScore || 90,
       verifiedByUser: true,

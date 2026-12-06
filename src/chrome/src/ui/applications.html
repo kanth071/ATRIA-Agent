@@ -142,73 +142,17 @@
         </div>
       </div>
 
-      <!-- Split Layout: Pipeline Snapshot & Match Gauge -->
-      <div class="dashboard-split-grid">
-        <!-- Live Pipeline Preview -->
-        <div class="glass-card pipeline-preview-card">
-          <div class="card-header">
-            <h3>Autonomous Agent Pipeline</h3>
-            <span class="status-indicator live-pulse">Active Engine</span>
+      <!-- Recent Tracked Applications -->
+      <div class="glass-card" style="padding:20px 24px;">
+        <div class="card-header" style="margin-bottom:14px; display:flex; justify-content:space-between; align-items:center;">
+          <div>
+            <h3 style="margin:0;">Recent Tracked Applications</h3>
+            <p class="section-desc" style="margin:4px 0 0 0;">Applications filled and submitted via ATRIA are automatically saved here with title, role, and status.</p>
           </div>
-          <p class="section-desc">Real-time visualization of ATRIA's multi-agent opportunity processing pipeline.</p>
-          
-          <div class="pipeline-flow-mini">
-            <div class="flow-step done">
-              <div class="step-circle">&#10003;</div>
-              <div class="step-info">
-                <span class="step-name">Research</span>
-                <span class="step-desc">Opportunity Parsed</span>
-              </div>
-            </div>
-            <div class="flow-connector active"></div>
-            <div class="flow-step done">
-              <div class="step-circle">&#10003;</div>
-              <div class="step-info">
-                <span class="step-name">Analysis</span>
-                <span class="step-desc">88% Match Score</span>
-              </div>
-            </div>
-            <div class="flow-connector active"></div>
-            <div class="flow-step active">
-              <div class="step-circle pulsating">3</div>
-              <div class="step-info">
-                <span class="step-name">Writing</span>
-                <span class="step-desc">Tailoring Docs</span>
-              </div>
-            </div>
-            <div class="flow-connector"></div>
-            <div class="flow-step pending">
-              <div class="step-circle">4</div>
-              <div class="step-info">
-                <span class="step-name">Decision</span>
-                <span class="step-desc">Awaiting Approval</span>
-              </div>
-            </div>
-          </div>
+          <button type="button" class="btn-secondary" id="btnViewFullTracker" style="font-size:12px; padding:8px 14px;">Open Kanban Tracker &rarr;</button>
         </div>
-
-        <!-- Job Match Score Gauge & Quick Generator -->
-        <div class="glass-card match-gauge-card">
-          <div class="gauge-wrapper">
-            <svg class="circular-chart" viewBox="0 0 36 36">
-              <path class="circle-bg" d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831"/>
-              <path class="circle-progress" stroke-dasharray="88, 100" d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831"/>
-              <text x="18" y="20.35" class="percentage">88%</text>
-            </svg>
-            <div class="gauge-details">
-              <h4>Candidate Alignment</h4>
-              <p>Strong technical match with Anthropic AI Engineer requirements.</p>
-            </div>
-          </div>
-
-          <div class="quick-generator">
-            <div class="generator-header">
-              <span class="sparkle">&#10024;</span>
-              <strong>Cover Letter Generator</strong>
-            </div>
-            <p class="gen-sub">Generate tailored motivation statement with 1 click.</p>
-            <button id="btnQuickGenCover" class="btn-gradient-sm">Generate Cover Letter</button>
-          </div>
+        <div id="dashboardRecentApps" style="display:grid; gap:10px;">
+          <div style="color:#94a3b8; font-size:13px; padding:12px 0;">Loading tracked applications...</div>
         </div>
       </div>
 
