@@ -60429,9 +60429,9 @@ Rules: no prose intro, no conclusion, no "this screenshot shows...", no layout d
               }
             }
             const candidateProviderIds = [
-              'gemini', 'openrouter', 'openai', 'anthropic', 'atria_cloud', 'groq',
+              'gemini', 'openrouter', 'openai', 'anthropic', 'atria_cloud',
               ...Array.from(this.providerManager?.providers?.keys() || []),
-            ].filter((id, idx, arr) => id && !['webgpu', 'ollama', 'lmstudio'].includes(id) && arr.indexOf(id) === idx);
+            ].filter((id, idx, arr) => id && !['webgpu', 'ollama', 'lmstudio', 'groq'].includes(id) && arr.indexOf(id) === idx);
             const alternateProviderId = candidateProviderIds.find(id => {
               const p = this.providerManager?.providers?.get(id);
               return p && id !== (provider.config?.providerName || provider.name) && !triedFailoverProviders.has(id) && p.config?.configured;
@@ -60539,9 +60539,9 @@ Rules: no prose intro, no conclusion, no "this screenshot shows...", no layout d
             _traceStatus = 'error';
             if (runId) trace.recordStepEnd(runId, steps, { ok: false, code: traceFailureCode });
             const candidateProviderIds = [
-              'gemini', 'openrouter', 'openai', 'anthropic', 'atria_cloud', 'groq',
+              'gemini', 'openrouter', 'openai', 'anthropic', 'atria_cloud',
               ...Array.from(this.providerManager?.providers?.keys() || []),
-            ].filter((id, idx, arr) => id && !['webgpu', 'ollama', 'lmstudio'].includes(id) && arr.indexOf(id) === idx);
+            ].filter((id, idx, arr) => id && !['webgpu', 'ollama', 'lmstudio', 'groq'].includes(id) && arr.indexOf(id) === idx);
             const alternateProviderId = candidateProviderIds.find(id => {
               const p = this.providerManager?.providers?.get(id);
               return p && id !== (provider.config?.providerName || provider.name) && !triedFailoverProviders.has(id) && p.config?.configured;
