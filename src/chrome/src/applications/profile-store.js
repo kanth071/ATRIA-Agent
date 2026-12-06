@@ -329,48 +329,25 @@ export class CandidateProfileStore {
       updatedAt: new Date().toISOString(),
       verifiedByUser: false,
       personal: {
-        fullName: 'Alex Mercer',
-        email: 'alex.mercer@example.com',
-        phone: '+1 (555) 234-5678',
-        location: 'San Francisco, CA',
-        linkedin: 'https://linkedin.com/in/alexmercer',
-        github: 'https://github.com/alexmercer',
-        portfolio: 'https://alexmercer.dev',
-        citizenship: 'United States',
-        workAuthorization: 'Authorized to work without sponsorship'
+        fullName: '',
+        email: '',
+        phone: '',
+        location: '',
+        linkedin: '',
+        github: '',
+        portfolio: '',
+        citizenship: '',
+        workAuthorization: ''
       },
-      education: [
-        {
-          institution: 'Stanford University',
-          degree: 'Bachelor of Science in Computer Science',
-          gpa: 3.9,
-          startDate: '2016',
-          endDate: '2020'
-        }
-      ],
-      experience: [
-        {
-          title: 'Senior AI Engineer',
-          company: 'OpenAI / Anthropic Ecosystem',
-          location: 'San Francisco, CA',
-          startDate: '2021',
-          endDate: 'Present',
-          highlights: ['Architected distributed agent evaluation pipeline', 'Reduced inference latency by 45%']
-        }
-      ],
-      projects: [
-        {
-          name: 'ATRIA Autonomous Agent Platform',
-          description: 'Multi-agent browser automation framework supporting DOM comprehension and reactive reasoning.',
-          technologies: ['TypeScript', 'Python', 'Chrome DevTools Protocol', 'PyTorch']
-        }
-      ],
-      skills: ['Python', 'TypeScript', 'Distributed Systems', 'PyTorch', 'Docker', 'Kubernetes', 'Chrome Extensions'],
+      education: [],
+      experience: [],
+      projects: [],
+      skills: [],
       certifications: [],
       publications: [],
       preferences: {
-        desiredRoles: ['Senior AI Engineer', 'Staff Machine Learning Engineer'],
-        preferredLocations: ['San Francisco, CA', 'Remote'],
+        desiredRoles: [],
+        preferredLocations: [],
         remotePreference: 'remote_or_hybrid',
         willingToRelocate: true
       },

@@ -1992,6 +1992,10 @@ async function autoAttachResumeToTab(tabId) {
       skills: skillsList.join(', '),
       experience: expList.map((e) => [e.title, e.company, e.duration].filter(Boolean).join(' at ')).filter(Boolean).join(' | '),
       education: eduList.map((e) => [e.degree, e.field, e.institution].filter(Boolean).join(', ')).filter(Boolean).join(' | '),
+      institution: eduList[0]?.institution || '',
+      degree: [eduList[0]?.degree, eduList[0]?.field].filter(Boolean).join(' - '),
+      gpa: eduList[0]?.gpa != null ? String(eduList[0].gpa) : '',
+      graduationYear: eduList[0]?.endDate || eduList[0]?.graduationYear || '',
       desiredRole: Array.isArray(pref.desiredRoles) && pref.desiredRoles[0] ? pref.desiredRoles[0] : (expList[0]?.title || ''),
     };
     const results = await chrome.scripting.executeScript({
@@ -2162,7 +2166,15 @@ async function autoAttachResumeToTab(tabId) {
               matched = setVal(el, cand.skills);
             } else if (/\b(experience|work\s*history|summary)\b/i.test(t)) {
               matched = setVal(el, cand.experience);
-            } else if (/\b(education|university|college|degree|qualification)\b/i.test(t)) {
+            } else if (/\b(cgpa|gpa|percentage|grade)\b/i.test(t)) {
+              matched = setVal(el, cand.gpa);
+            } else if (/\b(graduation\s*year|passing\s*year|passout)\b/i.test(t)) {
+              matched = setVal(el, cand.graduationYear);
+            } else if (/\b(college|university|institution|institute|school)\b/i.test(t)) {
+              matched = setVal(el, cand.institution);
+            } else if (/\b(degree|branch|major|stream|specialization|qualification)\b/i.test(t)) {
+              matched = setVal(el, cand.degree);
+            } else if (/\beducation\b/i.test(t)) {
               matched = setVal(el, cand.education);
             }
             const curVal = el.isContentEditable ? el.textContent : el.value;

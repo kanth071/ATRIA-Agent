@@ -60431,7 +60431,7 @@ Rules: no prose intro, no conclusion, no "this screenshot shows...", no layout d
             const candidateProviderIds = [
               'openrouter', 'groq', 'gemini', 'openai', 'anthropic', 'atria_cloud',
               ...Array.from(this.providerManager?.providers?.keys() || []),
-            ].filter((id, idx, arr) => id && id !== 'webgpu' && arr.indexOf(id) === idx);
+            ].filter((id, idx, arr) => id && !['webgpu', 'ollama', 'lmstudio'].includes(id) && arr.indexOf(id) === idx);
             const alternateProviderId = candidateProviderIds.find(id => {
               const p = this.providerManager?.providers?.get(id);
               return p && id !== (provider.config?.providerName || provider.name) && !triedFailoverProviders.has(id) && p.config?.configured;
@@ -60440,9 +60440,8 @@ Rules: no prose intro, no conclusion, no "this screenshot shows...", no layout d
               const altProvider = this.providerManager.providers.get(alternateProviderId);
               triedFailoverProviders.add(alternateProviderId);
               onUpdate?.('warning', {
-                message: `Active provider error: ${e2.message}. Automatically failing over to ${altProvider.config?.label || altProvider.name}...`,
+                message: `Active provider error: ${e2.message}. Temporarily failing over to ${altProvider.config?.label || altProvider.name}...`,
               });
-              this.providerManager.activeProviderId = alternateProviderId;
               provider = altProvider;
               continue;
             }
@@ -60542,7 +60541,7 @@ Rules: no prose intro, no conclusion, no "this screenshot shows...", no layout d
             const candidateProviderIds = [
               'openrouter', 'groq', 'gemini', 'openai', 'anthropic', 'atria_cloud',
               ...Array.from(this.providerManager?.providers?.keys() || []),
-            ].filter((id, idx, arr) => id && id !== 'webgpu' && arr.indexOf(id) === idx);
+            ].filter((id, idx, arr) => id && !['webgpu', 'ollama', 'lmstudio'].includes(id) && arr.indexOf(id) === idx);
             const alternateProviderId = candidateProviderIds.find(id => {
               const p = this.providerManager?.providers?.get(id);
               return p && id !== (provider.config?.providerName || provider.name) && !triedFailoverProviders.has(id) && p.config?.configured;
@@ -60551,9 +60550,8 @@ Rules: no prose intro, no conclusion, no "this screenshot shows...", no layout d
               const altProvider = this.providerManager.providers.get(alternateProviderId);
               triedFailoverProviders.add(alternateProviderId);
               onUpdate?.('warning', {
-                message: `Active provider error: ${e2.message}. Automatically failing over to ${altProvider.config?.label || altProvider.name}...`,
+                message: `Active provider error: ${e2.message}. Temporarily failing over to ${altProvider.config?.label || altProvider.name}...`,
               });
-              this.providerManager.activeProviderId = alternateProviderId;
               provider = altProvider;
               continue;
             }
